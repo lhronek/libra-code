@@ -1330,6 +1330,12 @@ void propagate_electronic(dyn_variables &dyn_var, nHamiltonian *Ham,
                           nHamiltonian *Ham_prev, dyn_control_params &prms,
                           int isub) {
 
+  // isNBRA 1 is one child: the rep-1 exp_ steps read child 0, every other step the trajectory's own
+  if (prms.isNBRA == 1 && Ham->children.size() > 1) {
+    cout << "Error in propagate_electronic(): isNBRA = 1 shares one child Hamiltonian among the"
+         << " trajectories - the hierarchy carries " << Ham->children.size() << " children\n";
+    std::cout << std::flush; throw std::runtime_error("libra C++ error - see the message printed above");
+  }
 
   int num_el = prms.num_electronic_substeps;
   double dt = prms.dt / num_el;
