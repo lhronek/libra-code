@@ -553,7 +553,7 @@ def reindex_cp2k_sd_states(
         # orbitals specified by the user are involved in them
         for i in range(len(sd_basis)):
             sd_i = []
-            for j in range(1, active_space_diff):
+            for j in range(1, active_space_diff + 1):
                 sd_i.append(j)
                 sd_i.append(-j)
             for j in range(len(sd_basis[i])):
