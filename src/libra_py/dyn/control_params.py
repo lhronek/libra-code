@@ -683,7 +683,7 @@ class DynControlParams:
     #: -1 No propagation
     #:  0 Lowdin exp_ with 2-point Hvib_dia 
     #:  1 based on QTAG propagator
-    #:  2 based on modified QTAG propagator (Z at two times)
+    #:  2 based on modified QTAG propagator (Z at two times) - no transfer between the eigenstates of ham_dia
     #:  3 non-Hermitian integrator with 2-point Hvib_dia
     #: 
     #: for `rep_tdse = 1` (adiabatic):  1** - with NBRA

@@ -1120,7 +1120,9 @@ class dyn_control_params{
 
          0              - Lowdin exp_ with 2-point Hvib_dia 
          1              - based on QTAG propagator
-         2              - based on modified QTAG propagator (Z at two times)
+         2              - based on modified QTAG propagator (Z at two times): the amplitudes follow the eigenvectors
+                          of ham_dia - no transfer between its eigenstates, the solver's sign of each eigenvector
+                          enters the diabatic amplitudes, Hvib_dia's NAC is not read
          3              - non-Hermitian integrator with 2-point Hvib_dia
          4, 5, 6        - the same 2-point step as 3
          7, 8           - split 2-point: exp(old half), exp(new half), the metric moving half-way in each

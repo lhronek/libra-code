@@ -614,7 +614,10 @@ void propagate_electronic_qtag2(double dt, CMATRIX& Coeff, CMATRIX& Hvib, CMATRI
   using the approach described in the QTAG paper:
 
 
-  U = Z(t+dt) * exp(-i/hbar *E(t+dt) *dt) * Z(t)^+  * S(t)
+  U = Z(t+dt) * exp(-i/hbar * (E(t) + E(t+dt))/2 *dt) * Z(t)^+  * S(t)
+
+  The populations of the eigenstates of Hvib do not change: a Hamiltonian that moves in time transfers nothing
+  between them, and the sign the solver gives each eigenvector of t+dt enters the returned amplitudes
 
   This is a potentially more robust integrator that the other one, where we compute S^+/-{1/2}
 

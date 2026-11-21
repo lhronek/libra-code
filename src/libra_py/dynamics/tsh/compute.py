@@ -1145,7 +1145,9 @@ def run_dynamics(dyn_var, _dyn_params, ham, compute_model, _model_params, rnd, i
 
                  0              - Lowdin exp_ with 2-point Hvib_dia
                  1              - based on QTAG propagator
-                 2              - based on modified QTAG propagator (Z at two times)
+                 2              - based on modified QTAG propagator (Z at two times): the amplitudes follow the
+                                  eigenvectors of ham_dia - no transfer between its eigenstates, the solver's sign
+                                  of each eigenvector enters the diabatic amplitudes, Hvib_dia's NAC is not read
                  3              - non-Hermitian integrator with 2-point Hvib_dia: exp(-i S^-1 Hvib_dia dt)
                  4, 5, 6        - the same 2-point step as 3 (the adiabatic 4 / 5 / 6 differ by the T dressing only)
                  7, 8           - split 2-point: exp(old half), exp(new half), the metric moving half-way in each

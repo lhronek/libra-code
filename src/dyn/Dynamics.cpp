@@ -1512,6 +1512,7 @@ void propagate_electronic(dyn_variables &dyn_var, nHamiltonian *Ham,
                                     Sdia); // in this case C - diabatic coeffs
         }
       } else if (method == 2 || method == 102) {
+        // the eigenvector transfer: ham_dia alone, no transfer between its eigenstates
         Hvib = ham->get_ham_dia();
         CMATRIX Hvib_old(ham->ndia, ham->ndia);
         Hvib_old = ham_prev->get_ham_dia();
