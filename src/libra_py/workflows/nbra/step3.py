@@ -5508,7 +5508,20 @@ def run_step3_sd_nacs_libint(params):
             * **params['num_occ_states']** (integer): the number of occupied states to be considered for single-particle basis. (isUKS=False)
             * **params['num_unocc_states']** (integer): the number of unoccupied states to be considered for single-particle basis. (isUKS=False)
             * **params['num_occ_alpha']** (integer): the number of occupied states to be considered for single-particle basis. (isUKS=True)
+            * **params['num_occ_beta']** (integer): the number of occupied beta orbitals of the single-particle basis
+                (isUKS=True) [default: 1] - num_occ_alpha counts the alpha ones
+            * **params['num_unocc_alpha']** (integer): the number of unoccupied alpha orbitals of the single-particle
+                basis (isUKS=True) [default: 1] - num_unocc_beta counts the beta ones, and the two channels must hold
+                the same number of orbitals in all
             * **params['num_unocc_beta']** (integer): the number of unoccupied states to be considered for single-particle basis. (isUKS=True)
+            * **params['active_space_num_occ_orbitals']** (integer): the occupied orbitals of the active space, counted
+                from the HOMO down, where more than num_occ_states - the further ones are doubly occupied in every
+                determinant [default: 0 - the orbitals of num_occ_states alone]
+            * **params['spin_adapted']** (bool): True multiplies the row and the column of the reference in the SD
+                time overlaps by sqrt(2) - the coupling of a closed-shell reference to the singlet combination of a
+                single excitation [default: False]. The step-4 runners of the template put this factor on the
+                reference's NACs themselves for a closed-shell neutral reference (hvib_convention.json) - True together
+                with them counts it twice
             * **params['verbosity']** (integer): a value for printing the TD-DFT data
             * **params['do_state_reordering']** (integer): the value for performing the state-reordering
                 the vlaues it takes are:
