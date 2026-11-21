@@ -602,9 +602,10 @@ static void dia_rot_step(double dt, CMATRIX &C, CMATRIX &Hvib, CMATRIX &S_old,
 
 // the second-Magnus generator of a step whose Hamiltonian moves linearly from A to B over
 // the nuclear step dt_step: (A + B)/2 + (i dt_step/12) [A, B] - Hermitian for Hermitian A and
-// B, so exp(-i dt G) is the step's propagator (the whole-step commutator, the electronic
-// substeps dt multiply up to the one-step exponent). Under a metric S the generators are
-// S^-1 H and the commutator reads A S^-1 B - B S^-1 A, S^-1 applied outside
+// B, so exp(-i dt G) is the step's propagator to the second Magnus term (the whole-step
+// commutator, the electronic substeps dt multiply up to the one-step exponent). Under a
+// metric S the generators are S^-1 H and the commutator reads A S^-1 B - B S^-1 A, S^-1
+// applied outside
 static CMATRIX magnus2_generator(CMATRIX &A, CMATRIX &B, double dt_step) {
   return 0.5 * (A + B) + complex<double>(0.0, dt_step / 12.0) * (A * B - B * A);
 }
@@ -626,7 +627,8 @@ static void dia_dm_lowdin_step(double dt, CMATRIX &RHO, CMATRIX &G, CMATRIX &Y0,
 }
 // the rep-0 step with the second Magnus term (methods 9 and 19, by rotations when rot is
 // set): exp(-i (A + B) dt/2 + (dt^2/12) [A, B]) with A, B the generators of the old and
-// the new frame - exact for a generator linear over the nuclear step. dt is the
+// the new frame - exact to the second Magnus term for a generator linear over the nuclear
+// step, the terms left out are of order dt^5. dt is the
 // electronic substep and dt_step the nuclear step: the commutator carries the whole
 // step, so the substeps multiply up to the one-step exponent. S_first -> S_last is the
 // metric over the nuclear step, S_old -> S_new over this substep. A constant metric
@@ -1282,7 +1284,7 @@ static void propagate_amplitudes_adi_exp(int method, double dt, CMATRIX &C,
       else if (method == 9 || method == 109) {
         // The local diabatization approach with the second Magnus term. With
         // A the old Hamiltonian and B the new one in the old frame, linear in
-        // between, the propagator of the step is
+        // between, the propagator of the step to the second Magnus term is
         // exp(-i (A + B) dt/2 + (dt^2/12) [A, B]). The averaged form (2)
         // leaves the commutator out - error constant -1/12 - and the split
         // form (0) carries (dt^2/8) [A, B] - error constant +1/24
