@@ -2230,7 +2230,7 @@ def run_cp2k_xtb(params):
         print('Step', step, 'Computing the OT method wfn file...')
         cp2k_xtb_ot_inp(ot_input_template, trajectory_xyz_filename, step)
         t1 = time.time()
-        before = wfn_restart_stamp(F'OT_{step}-RESTART.wfn')
+        before = wfn_restart_stamp(F'OT_{step}-RESTART.wfn', set_back=True)
         execute_cp2k(cp2k_exe, F'xtb_ot_step_{step}.inp', F'OUT-ot_{step}.log',
                      omp_num_threads=omp, mpi_executable=mpi_executable,
                      nprocs=nprocs)
@@ -2251,7 +2251,7 @@ def run_cp2k_xtb(params):
     t1 = time.time()
     print('Computing the wfn file using diagonalization method...')
     cp2k_xtb_diag_inp(diag_input_template, step, diag_wfn_restart, diag_traj)
-    before = wfn_restart_stamp(F'Diag_{step}-RESTART.wfn')
+    before = wfn_restart_stamp(F'Diag_{step}-RESTART.wfn', set_back=True)
     execute_cp2k(cp2k_exe, F'xtb_diag_step_{step}.inp', F'OUT-diag_{step}.log',
                  omp_num_threads=omp, mpi_executable=mpi_executable,
                  nprocs=nprocs)
@@ -4267,7 +4267,7 @@ def run_cp2k(coords_bohr, params):
                 if ot_source == "diag" and os.path.exists(os.path.join(wd, f"{project}-RESTART.wfn")):
                     ot_params["wfn_restart_file"] = f"{project}-RESTART.wfn"
                 make_cp2k_input(ot_params, working_directory=wd)
-                before = wfn_restart_stamp(os.path.join(wd, ot_restart))
+                before = wfn_restart_stamp(os.path.join(wd, ot_restart), set_back=True)
                 _execute("ot_input.inp", "ot.log")
                 if template_runs_scf(template):
                     refuse_stale_wfn_restart(os.path.join(wd, ot_restart), before, params["ot_template"],
@@ -4276,7 +4276,7 @@ def run_cp2k(coords_bohr, params):
             main_params["wfn_restart_file"] = ot_restart
         make_cp2k_input(main_params, working_directory=wd)
         main_restart = os.path.join(wd, f"{project}-RESTART.wfn")
-        before = wfn_restart_stamp(main_restart)
+        before = wfn_restart_stamp(main_restart, set_back=True)
         logfile = _execute(main_params.get("input_name", "input.inp"), "out.log")
         if template_writes_wfn_restart(template):
             refuse_stale_wfn_restart(main_restart, before, template, "the orbitals' read or the next step's run takes it",
@@ -5219,11 +5219,26 @@ def refuse_missing_wfn_restart(restart, template, reader, where):
                            F"atomic guess. See &SCF &PRINT &RESTART of the template (FILENAME, &EACH) and the run's log")
 
 
-def wfn_restart_stamp(restart):
-    """What tells one writing of a file from the next - its inode, modification time and size, None for a file that is not there."""
+def wfn_restart_stamp(restart, set_back=False):
+    """What tells one writing of a file from the next - its inode, modification time and size, None for a file that
+    is not there. set_back True - the stamp before a run that is to rewrite the file - first sets the file's
+    modification time back by the smallest step its file system resolves: a rewrite in place (BACKUP_COPIES 0 keeps
+    the inode, the size is the same) within one tick of that clock - whole seconds on some shares - carries the time
+    the file had and would read as no rewrite. A file whose time cannot be set keeps its stamp."""
     if not os.path.isfile(restart):
         return None
     status = os.stat(restart)
+    step = 1
+    while set_back and step < status.st_mtime_ns:
+        try:
+            os.utime(restart, ns=(status.st_atime_ns, status.st_mtime_ns - step))
+        except OSError:
+            break
+        earlier = os.stat(restart)
+        if earlier.st_mtime_ns < status.st_mtime_ns:
+            status = earlier
+            break
+        step *= 2
     return (status.st_ino, status.st_mtime_ns, status.st_size)
 
 

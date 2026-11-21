@@ -862,7 +862,7 @@ def run_cp2k_libint_step2(params):
                 step)
             if params["restart_file"] is not None:
                 shutil.copyfile(params["restart_file"], F'Diag_libra-{step}-RESTART.wfn')
-            before = CP2K_methods.wfn_restart_stamp(F'Diag_libra-{step}-RESTART.wfn')
+            before = CP2K_methods.wfn_restart_stamp(F'Diag_libra-{step}-RESTART.wfn', set_back=True)
             CP2K_methods.execute_cp2k(cp2k_exe, F'Diag_libra-{step}.inp',
                                       F'step_{step}.log',
                                       omp_num_threads=params["omp_num_threads"],
