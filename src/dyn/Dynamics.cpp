@@ -564,9 +564,10 @@ static void dia_lowdin_step(double dt, CMATRIX &C, CMATRIX &Hvib, CMATRIX &S_old
   else { propagate_electronic_eig(dt, b, G); }
   C = X1 * b;
 }
-// one exact step of i S dc/dt = Hvib c over dt with the metric moving from S_old to
-// S_new: the Lowdin-frame step when it moves, exp(-i S^-1 Hvib dt) when it does not -
-// the constant-metric form of the rep-0 method 3, shared by the 2-point steps 4-8
+// one step of i S dc/dt = Hvib c over dt with the metric moving from S_old to S_new: the
+// Lowdin-frame step when it moves (c^H S c kept, the error of a step of order dt^3), the
+// exact exp(-i S^-1 Hvib dt) when it does not - the constant-metric form of the rep-0
+// method 3, shared by the 2-point steps 4-8
 static void dia_exp_step(double dt, CMATRIX &C, CMATRIX &Hvib, CMATRIX &S_old,
                          CMATRIX &S_new) {
   if (metric_moved(S_old, S_new)) {
@@ -1494,7 +1495,7 @@ void propagate_electronic(dyn_variables &dyn_var, nHamiltonian *Ham,
         Hvib = 0.5 * (ham->get_hvib_dia() + ham_prev->get_hvib_dia());
         if (metric_moved(Sdia_old, Sdia)) {
           // a moving metric makes Hvib non-Hermitian - the generalized eigen
-          // route cannot take it, the Lowdin-frame step is its exact form
+          // route cannot take it, the Lowdin-frame step keeps c^H S c
           dia_lowdin_step(dt, C, Hvib, Sdia_old, Sdia, 0);
         } else {
           propagate_electronic_eig(dt, C, Hvib,
