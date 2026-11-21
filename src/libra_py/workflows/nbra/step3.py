@@ -2371,7 +2371,7 @@ def run_step3_ks_nacs_libint(params):
                     - 2: Hungarian algorithm [default]
                     - 22: the Hungarian assignment by scipy's linear_sum_assignment - the same result as 2, faster
             * **params['nac_algo']** ( int ): selection of a method to compute NACs
-                    - 0 : Hamess-Shiffer-Tully (HST), finite difference [ default ]
+                    - 0 : Hammes-Schiffer-Tully (HST), finite difference [ default ]
                     - 1 : Meek-Levine NPI
             Every key the route does not read is refused: the former option names with their present names, and any
             key of the SD or POD route (active_space_selection, do_diabatic_state_reordering, is_many_body and kin)
@@ -5531,7 +5531,7 @@ def run_step3_sd_nacs_libint(params):
                     - 22: the Hungarian assignment by scipy's linear_sum_assignment - the same result as 2, faster
             * **params['state_reordering_alpha']** (float): a value for state-reordering
             * **params['nac_algo']** ( int ): selection of a method to compute NACs
-                    - 0 : Hamess-Shiffer-Tully (HST), finite difference [ default ]
+                    - 0 : Hammes-Schiffer-Tully (HST), finite difference [ default ]
                     - 1 : Meek-Levine NPI
             * **params['blas_num_threads']** (integer): BLAS threads per worker. Default (None):
                     1 per worker with use_multiprocessing, else nprocs. Set explicitly for
