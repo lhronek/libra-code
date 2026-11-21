@@ -700,7 +700,8 @@ class DynControlParams:
     #:  1 LD, with symmetric splitting, with exp_
     #:  2 LD, original, with exp_
     #:  3 1-point, Hvib integration, with exp_
-    #:  4 2-points, Hvib integration, with exp_
+    #:  4 2-points, Hvib integration, with exp_ (undressed average - loses the coupling at eigenvector flips,
+    #:    averages two labellings at a step that relabels states)
     #:  5 2-points, Hvib integration with the new point T-dressed, with exp_
     #:  6 same as 4, but without projection matrices (T_new = I) - refused at a step whose projector moves a label
     #:  7 split 2-point Hvib: exp(old half), T-dressed exp(new half), one reprojection
@@ -710,7 +711,7 @@ class DynControlParams:
     #: 11 same as 1, but with rotations
     #: 12 same as 2, but with rotations
     #: 13 same as 3, but with rotations
-    #: 14 same as 4, but with rotations
+    #: 14 same as 4, but with rotations (the same at flips and relabels)
     #: 15 same as 5, but with rotations
     #: 19 same as 9, but with rotations
     #:
