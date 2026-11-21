@@ -2344,7 +2344,6 @@ def run_step3_ks_nacs_libint(params):
                 in .npz format in step2.
             * **params['time_step']** (float): the time-step in femtosecond
             * **params['path_to_save_ks_Hvibs']** (string): the path for storing the KS Hvibs
-            * **params['path_to_save_sd_Hvibs']** (string): the path for saving the SD Hvibs
             * **params['active_space']** (list): a list that contains the indices of specific states
             * **params['ks_homo_index']** (integer): the index of the KS HOMO + 1 (it starts from 1)
             * **params['data_dim']** (integer): the dimension of the energy/overlap matrices stored as .npz
@@ -5352,7 +5351,6 @@ def run_step3_sd_nacs_libint(params):
             * **params['path_to_npz_files']** (string):  the path to the KS orbital overlaps which are stored
                                                          in .npz file format in step2.
             * **params['time_step']** (float): the time-step in femtosecond
-            * **params['path_to_save_ks_Hvibs']** (string): the path for storing the KS Hvibs
             * **params['path_to_save_sd_Hvibs']** (string): the path for saving the SD Hvibs
             * **params['active_space']** (list): a list that contains the indices of specific states
             * **params['ks_homo_index']** (integer): the index of the KS HOMO + 1 (it starts from 1)
@@ -5541,7 +5539,6 @@ def run_step3_sd_nacs_libint(params):
     critical_params = ['lowest_orbital', 'highest_orbital']
     default_params = {'nprocs': 2, 'path_to_npz_files': os.getcwd() + '/res',
                       'path_to_save_sd_Hvibs': os.getcwd() + '/res-sd',
-                      'path_to_save_ks_Hvibs': os.getcwd() + '/res-ks',
                       'time_step': 1.0, 'start_time': 0, 'finish_time': 1,
                       'sorting_type': 'energy', 'apply_phase_correction': False, 'spin_adapted': False,
                       'apply_orthonormalization': 'lowdin_cached', 'do_state_reordering': 0,
