@@ -3718,8 +3718,8 @@ def _refuse_edge_departure(allow, what, k0, k1, kept, carried, partner):
                      F"the space carries {carried:.3f} of it, its largest other overlap is with {partner} - from "
                      F"frame {k1} on the label would name another state. Remedies: a space that holds the state (a "
                      F"larger basis or active space, whole degenerate groups), active_space_selection 'identity' "
-                     F"(the states of start_time are followed), allow_edge_departures True (the departure is "
-                     F"recorded and the run goes on)")
+                     F"(the states of start_time are followed). allow_edge_departures True records the departure "
+                     F"and lets the run go on - use it only if you are aware of the implications")
 
 
 def _refuse_active_orbital_departures(allow, window, active_space):
@@ -4753,7 +4753,8 @@ def run_step3_pod(params):
                 frame, between the same two energy positions at every frame - a record, no later frame is refused).
             * **params['allow_edge_departures']** (bool): False [default] - a basis state or an adiabatic state that
                 leaves its space through the edge (the space carries less than 1/sqrt(2) of it) refuses the run,
-                True - it is recorded in edge_departures and the run goes on.
+                True - it is recorded in edge_departures and the run goes on (use it only if you are aware of the
+                implications).
             * **params['nac_algo']** (int): 0 alone - the route writes the HST couplings (St^T - St) / 2 dt.
             * **params['blas_num_threads']** (integer): the BLAS threads of the run. Default (None): 1 - the route is
                 serial and its matrices are small. 0 leaves the thread pool alone.
@@ -5494,7 +5495,8 @@ def run_step3_sd_nacs_libint(params):
                 between the same two energy positions at every frame - a record, no later frame is refused).
             * **params['allow_edge_departures']** (bool): False [default] - an SD, CI or diabatic state, or an orbital
                 of the followed active space, that leaves its space through the edge (the space carries less than
-                1/sqrt(2) of it) refuses the run, True - it is recorded in edge_departures and the run goes on.
+                1/sqrt(2) of it) refuses the run, True - it is recorded in edge_departures and the run goes on (use
+                it only if you are aware of the implications).
             * **params['npz_file_ks_homo_index']** (integer): the KS HOMO index of the raw npz files.
             * **params['is_many_body']** (bool): a True or False flag for computing the overlaps and energies
                                                  for many-body states
