@@ -3734,33 +3734,42 @@ def _refuse_active_orbital_departures(allow, window, active_space):
                                    kept, carried, F"window position {partner}")
 
 
-def _edge_gap_record(min_gap, edges, untested, where, start_time):
+def _edge_gap_record(min_gap, edges, untested, where, frames):
     """active_space_edge_min_gap at the first frame: a selection edge closer than min_gap (eV) to the state outside
     it is refused - the edge cuts a degenerate group, whose members the electronic structure code orients anew at
     every frame, so the member inside is not one state from frame to frame. edges: (the edge's name in the report,
-    the state inside, its energy, the state outside, its energy), the energies in Hartree - a min_gap of 0 refuses
-    nothing. Returns the "active_space_edge" block of the route's report: the key's value, the gap of every tested
-    edge in eV, the smallest one, the edges not tested."""
-    gaps = [float(abs(e_in - e_out) * units.au2ev) for _, _, e_in, _, e_out in edges]
-    if gaps and min(gaps) < min_gap:
-        _, inside, e_in, outside, e_out = edges[int(np.argmin(gaps))]
-        raise ValueError(F"{where}: at the first frame {start_time} {inside} ({e_in * units.au2ev:.4f} eV) lies "
-                         F"{min(gaps):.4f} eV from {outside} ({e_out * units.au2ev:.4f} eV), closer than "
+    the state inside, its energies, the state outside, its energies), the energies of every frame of frames in
+    Hartree - a min_gap of 0 refuses nothing. Returns the "active_space_edge" block of the route's report: the key's
+    value, the gap of every tested edge at the first frame in eV (gaps_eV) and the smallest of them, the smallest
+    gap of every tested edge over the frames with its frame (gaps_over_run_eV - a record, no frame after the first
+    is refused), the edges not tested."""
+    gaps = [np.abs(np.asarray(e_in, dtype=float) - np.asarray(e_out, dtype=float)) * units.au2ev
+            for _, _, e_in, _, e_out in edges]
+    first = [float(gap[0]) for gap in gaps]
+    if first and min(first) < min_gap:
+        _, inside, e_in, outside, e_out = edges[int(np.argmin(first))]
+        raise ValueError(F"{where}: at the first frame {frames[0]} {inside} ({e_in[0] * units.au2ev:.4f} eV) lies "
+                         F"{min(first):.4f} eV from {outside} ({e_out[0] * units.au2ev:.4f} eV), closer than "
                          F"active_space_edge_min_gap {min_gap:g} eV - the selection edge cuts a degenerate group, "
                          F"whose member inside is not one state from frame to frame. Take the whole group into the "
                          F"selection or leave it out, or lower active_space_edge_min_gap (0 switches the test off)")
-    return {"active_space_edge_min_gap": min_gap, "gaps_eV": {edge[0]: gap for edge, gap in zip(edges, gaps)},
-            "min_gap_eV": min(gaps) if gaps else None, "untested": untested}
+    over_run = {edge[0]: {"smallest": float(gap.min()), "frame": int(frames[int(np.argmin(gap))])}
+                for edge, gap in zip(edges, gaps)}
+    return {"active_space_edge_min_gap": min_gap, "gaps_eV": {edge[0]: gap for edge, gap in zip(edges, first)},
+            "gaps_over_run_eV": over_run, "min_gap_eV": min(first) if first else None, "untested": untested}
 
 
-def _sd_route_edge_gaps(params, active_space, start_time):
+def _sd_route_edge_gaps(params, active_space, start_time, finish_time):
     """The test of active_space_edge_min_gap for the SD route, by the orbital energies of start_time: in every spin
     block the lowest occupied orbital of the active space against the orbital below it, and - where the basis holds
     electrons in the virtual orbitals (sd_charge 0 or -1) - the highest virtual one against the orbital above it. A
-    neighbour outside the stored window is not stored and not tested - a printed line says so. Returns the record of
-    _edge_gap_record, an edge named by its two orbitals."""
+    neighbour outside the stored window is not stored and not tested - a printed line says so. The orbital energies
+    of the frames start_time to finish_time - 1 are read for the smallest gap of every edge over the run, between the
+    same two energy positions at every frame. Returns the record of _edge_gap_record, an edge named by its two
+    orbitals."""
     n = params['data_dim'] // 2
-    e = np.diag(np.asarray(sp.load_npz(F"{params['path_to_npz_files']}/E_ks_{start_time}.npz").todense()).real)
+    frames = list(range(start_time, finish_time))
+    e = np.array([sp.load_npz(F"{params['path_to_npz_files']}/E_ks_{k}.npz").diagonal().real for k in frames])
     lowest = int(params['lowest_orbital'])
     if int(params.get('isUKS', 0)):
         blocks = (("alpha ", 0, int(params['npz_file_ks_homo_alpha_index'])),
@@ -3778,14 +3787,14 @@ def _sd_route_edge_gaps(params, active_space, start_time):
             outside = inside + side
             if 0 <= outside < n:
                 edges.append((F"{spin}orbital {inside + lowest} / {outside + lowest}",
-                              F"the active {spin}orbital {inside + lowest}", e[start + inside],
-                              F"{spin}orbital {outside + lowest} outside the active space", e[start + outside]))
+                              F"the active {spin}orbital {inside + lowest}", e[:, start + inside],
+                              F"{spin}orbital {outside + lowest} outside the active space", e[:, start + outside]))
             else:
                 untested.append(F"{spin}orbital {inside + lowest}: its neighbour is outside the stored window")
     min_gap = float(params['active_space_edge_min_gap'])
     if untested and min_gap > 0.0:
         print(F"active_space_edge_min_gap: not tested at frame {start_time} - {', '.join(untested)}")
-    return _edge_gap_record(min_gap, edges, untested, "run_step3_sd_nacs_libint", start_time)
+    return _edge_gap_record(min_gap, edges, untested, "run_step3_sd_nacs_libint", frames)
 
 
 def _reindexed_orbital_numbers(active_space, data_dim, lowest_orbital, perm=None):
@@ -4723,7 +4732,9 @@ def run_step3_pod(params):
             * **params['active_space_edge_min_gap']** (float): the smallest gap, in eV, between the lowest basis state
                 of a block and the occupied block state below it at start_time [default: 0.01] - below it the run is
                 refused: the edge of the basis cuts a degenerate group, whose member inside is not one state from
-                frame to frame. 0 switches the test off, pod_route_report.json holds the gaps (active_space_edge).
+                frame to frame. 0 switches the test off, pod_route_report.json holds the gaps (active_space_edge:
+                gaps_eV at start_time, gaps_over_run_eV the smallest gap of every tested edge over the run with its
+                frame, between the same two energy positions at every frame - a record, no later frame is refused).
             * **params['allow_edge_departures']** (bool): False [default] - a basis state or an adiabatic state that
                 leaves its space through the edge (the space carries less than 1/sqrt(2) of it) refuses the run,
                 True - it is recorded in edge_departures and the run goes on.
@@ -4982,12 +4993,14 @@ def run_step3_pod(params):
 
     idx, frag, rank = _pod_route_hole_basis(nmo, occupied, per_block)
     n = len(idx)
+    block_energies = np.array(h_diag)
     edge_record = _edge_gap_record(
         float(params['active_space_edge_min_gap']),
         [(F"block {f}", F"block {f}: its basis state of rank {per_block[f] - 1}",
-          h_diag[0][off[f] + occupied[f] - per_block[f]], "the occupied block state below it",
-          h_diag[0][off[f] + occupied[f] - per_block[f] - 1]) for f in range(nblk) if 0 < per_block[f] < occupied[f]],
-        [], "run_step3_pod", start_time)
+          block_energies[:, off[f] + occupied[f] - per_block[f]], "the occupied block state below it",
+          block_energies[:, off[f] + occupied[f] - per_block[f] - 1])
+         for f in range(nblk) if 0 < per_block[f] < occupied[f]],
+        [], "run_step3_pod", frames)
 
     def pod_state(c):
         # a basis state by libra's block and rank
@@ -5456,7 +5469,9 @@ def run_step3_sd_nacs_libint(params):
                 refused: the edge cuts a degenerate group, whose member inside is not one orbital from frame to
                 frame. The occupied edge is tested in every spin block, the virtual one where the basis holds
                 electrons (sd_charge 0 or -1). A neighbour outside the stored window is not tested (the run prints
-                it), 0 switches the test off - sd_route_report.json holds the gaps (active_space_edge).
+                it), 0 switches the test off - sd_route_report.json holds the gaps (active_space_edge: gaps_eV at
+                start_time, gaps_over_run_eV the smallest gap of every tested edge over the run with its frame,
+                between the same two energy positions at every frame - a record, no later frame is refused).
             * **params['allow_edge_departures']** (bool): False [default] - an SD, CI or diabatic state, or an orbital
                 of the followed active space, that leaves its space through the edge (the space carries less than
                 1/sqrt(2) of it) refuses the run, True - it is recorded in edge_departures and the run goes on.
@@ -5824,7 +5839,7 @@ def run_step3_sd_nacs_libint(params):
                             "note": "the active space is the energy positions of every frame"}
     if selection == 'identity':
         _refuse_active_orbital_departures(params['allow_edge_departures'], orbital_window, ks_active_space)
-    edge_record = _sd_route_edge_gaps(params, ks_active_space, start_time)
+    edge_record = _sd_route_edge_gaps(params, ks_active_space, start_time, finish_time)
 
     # The flag for phase-correction algorithm
     apply_phase_correction = params['apply_phase_correction']
