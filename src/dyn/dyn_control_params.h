@@ -1151,7 +1151,8 @@ class dyn_control_params{
          3              -  1-point, Hvib integration, with exp_
          4              -  2-points, Hvib integration, with exp_ (undressed average - loses the coupling at eigenvector flips)
          5              -  2-points, Hvib integration with the new point T-dressed, with exp_
-         6              -  same as 4, but without projection matrices (T_new = I)
+         6              -  same as 4, but without projection matrices (T_new = I) - refused at a step whose projector moves
+                           a label
          7              -  split 2-point Hvib: exp(old half), T-dressed exp(new half), one reprojection
          8              -  the same propagator as 7
          9              -  ld, original with the second Magnus term: exp(-i (A + B) dt/2 + (dt^2/12) [A, B]), A the old and
@@ -1204,7 +1205,7 @@ class dyn_control_params{
   /**
     If set to True (1), we will force the reprojection matrix T_new to be the identity matrix. This effectively
     removes basis-reprojection (local diabatization) approach and turns on the "naive" approach where
-    no trivial crossings exist.
+    no trivial crossings exist - a step whose projector moves a label is refused.
 
     Options:
 

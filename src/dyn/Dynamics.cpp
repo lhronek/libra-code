@@ -1054,10 +1054,45 @@ static vector<MATRIX> compute_decoherence_rates(dyn_control_params &prms, dyn_va
   return rates;
 }
 
+// compute_dynamics moves the active state by the step's projector after the propagation
+static int driver_moves_active_state(dyn_control_params &prms) {
+  return !(prms.tsh_method == 3 || prms.tsh_method == 4 || prms.rep_sh == 0);
+}
+
 // the active state's label at the new point: where compute_dynamics moves it after the propagation
 static int active_state_at_new_point(dyn_variables &dyn_var, dyn_control_params &prms, int itraj) {
-  if (prms.tsh_method == 3 || prms.tsh_method == 4 || prms.rep_sh == 0) { return dyn_var.act_states[itraj]; }
+  if (!driver_moves_active_state(prms)) { return dyn_var.act_states[itraj]; }
   return dyn_var.moved_active_state(itraj, 1);
+}
+
+// refuses a projector that moves a label by update_active_states' rule: the assignment under the label twins,
+// otherwise a weight |T(j, i)|^2 above the state's own |T(i, i)|^2
+static void refuse_moved_label(dyn_variables &dyn_var, dyn_control_params &prms, int method) {
+  int nst = dyn_var.nadi;
+  int ntraj = (prms.isNBRA == 1 && prms.state_tracking_algo != 4) ? 1 : dyn_var.ntraj;
+  for (int itraj = 0; itraj < ntraj; itraj++) {
+    CMATRIX &T = *dyn_var.proj_adi[itraj];
+    for (int i = 0; i < nst; i++) {
+      int to = i;
+      if (dyn_var.label_assignment) { to = dyn_var.proj_perm[itraj][i]; }
+      else {
+        double top = std::norm(T.get(i, i));
+        for (int j = 0; j < nst; j++) {
+          if (std::norm(T.get(j, i)) > top) { to = j; top = std::norm(T.get(j, i)); }
+        }
+      }
+      if (to != i) {
+        cout << "Error in propagate_electronic(): ";
+        if (method == 6 || method == 106) { cout << "electronic_integrator = " << method; }
+        else { cout << "assume_always_consistent = 1"; }
+        cout << " keeps the electronic variables on the labels of the previous step, and the projector of"
+             << " trajectory " << itraj << " moves the label of state " << i << " to " << to
+             << " - the active state would follow it and they would not. Use an integrator that reprojects"
+             << " them (5 or 7) with assume_always_consistent = 0\n";
+        std::cout << std::flush; throw std::runtime_error("libra C++ error - see the message printed above");
+      }
+    }
+  }
 }
 
 static void propagate_amplitudes_adi_exp(int method, double dt, CMATRIX &C,
@@ -1371,6 +1406,13 @@ void propagate_electronic(dyn_variables &dyn_var, nHamiltonian *Ham,
   } else {
     nst = -1;
   } // to throw an error
+
+  // integrator 6 and assume_always_consistent keep the electronic variables on the previous step's labels,
+  // compute_dynamics moves the active state by the projector - a projector that moves a label parts the two
+  if ((isub == 0 || isub == num_el - 1) && (rep == 1 || rep == 3) && driver_moves_active_state(prms) &&
+      (method == 6 || method == 106 || prms.assume_always_consistent == 1)) {
+    refuse_moved_label(dyn_var, prms, method);
+  }
 
   // int ampl_transformation_method = prms.ampl_transformation_method;
 
