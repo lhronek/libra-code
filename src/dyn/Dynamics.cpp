@@ -1902,7 +1902,7 @@ void propagate_electronic(dyn_variables &dyn_var, nHamiltonian *Ham,
           10              -  the twin of 10 (the rotation propagator on the columns of rho)
           11              -  the twin of 11 (the symmetric splitting with rotations)
            9              -  same as 0 with the second Magnus term
-          19              -  same as 9, but with rotations
+          19              -  same as 9, but with rotations of the Liouvillian (not the amplitude 19's twin)
           20              -  Zhu Liouvillian - a scheme of its own, not a twin (TSH runs only)
       */
 

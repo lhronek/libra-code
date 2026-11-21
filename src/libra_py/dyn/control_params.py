@@ -724,7 +724,8 @@ class DynControlParams:
     #:  9 same as 0 with the second Magnus term
     #: 10 the twin of the amplitude integrator 10 (the rotation propagator on the columns of rho)
     #: 11 the twin of the amplitude integrator 11 (the symmetric splitting with rotations)
-    #: 19 same as 9, but with rotations
+    #: 19 same as 9, but with rotations of the Liouvillian - not the twin of the amplitude 19, the trace kept to the
+    #:    rotation sequence's own error
     #: 20 Zhu Liouvillian - a scheme of its own, not a twin (the coherence phases driven by sqrt(E_tot - E_i), TSH runs only)
     electronic_integrator: int = 0
 
