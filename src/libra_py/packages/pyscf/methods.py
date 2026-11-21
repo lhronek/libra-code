@@ -50,7 +50,8 @@ def _pyscf_force_refresh(params, itraj, nat):
     return refreshed_rows(params, itraj, nat, lambda new_state: -np.asarray(pyscf_obj.compute_gradient(int(new_state))))
 
 
-PYSCF_COMPUTE_ADI_KEYS = frozenset(("act_state", "atom_labels", "basis", "charge", "coords_prev", "dia_basis",
+PYSCF_COMPUTE_ADI_KEYS = frozenset(("act_state", "allow_edge_departures", "atom_labels", "basis", "charge",
+                                    "coords_prev", "dia_basis",
                                     "dia_state", "diabatic_state_reordering_alpha",
                                     "diabatic_state_reordering_min_overlap", "diabatization_scheme",
                                     "do_diabatic_state_reordering", "force_refresh", "force_rows", "force_source",
@@ -71,7 +72,9 @@ def pyscf_compute_adi(q, params, full_id):
             second-generation POD, the fragments orthogonalized first and the fragment states orthonormalized by Lowdin
             or by Gram-Schmidt keeping pod2gs_kept_block's) over fragment_atom_lists (1-based,
             disjoint, every atom assigned), do_diabatic_state_reordering (0 / 1 / 2 / 22 / 5 / 52), the thresholds
-            diabatic_state_reordering_alpha / _min_overlap, occupancy_tolerance. The carriers are the hole and the
+            diabatic_state_reordering_alpha / _min_overlap, occupancy_tolerance, allow_edge_departures (False
+            [default] - a localized state that leaves the computed states refuses the run, True - it is recorded and
+            the run goes on, use it only if you are aware of the implications). The carriers are the hole and the
             electron of every excited state relative to the ground state (state 0) from the one-particle transition
             densities of the CASSCF states (carrier_operators_from_densities). The single-excitation manifold - the
             n_occ x n_virt combinations of the excited states (the occupied times the virtual orbitals of the active
@@ -241,7 +244,7 @@ def pyscf_compute_adi(q, params, full_id):
         U_frag, dia_labels, params["dia_state"][itraj], rec = cp2k.fragment_diabatic_step(
             "ci_ops", np.eye(nstates), None, None, E_adi, St_frag, frag["kind"], params["dia_state"].get(itraj),
             frag["reordering"], frag["alpha"], frag["min_overlap"], frag["tol"], None, timestep,
-            ci_ops=(O_hole, O_elec), ci_manifold=manifold)
+            ci_ops=(O_hole, O_elec), ci_manifold=manifold, allow_edge_departures=frag["allow_edge_departures"])
         cp2k.fragment_state_save(state_file, params["dia_state"][itraj])
         with open(F"{wd}/dia-record.txt", "a") as rf:
             if rec["O"] is None:

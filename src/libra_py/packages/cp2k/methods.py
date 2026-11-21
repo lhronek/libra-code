@@ -6407,7 +6407,10 @@ def fragment_options(params):
     (the integer test of a fragment's orbital count, 0.25 [default]), localized_excitations ('singles' [default]: the
     single excitations localized, the double excitations among the states energy eigenstates, 'doubles': the doubles
     localized as well, by the integer carrier counts of every fragment - the PySCF driver's CASSCF states, refused by
-    the CP2K driver whose roots are single excitations)."""
+    the CP2K driver whose roots are single excitations), allow_edge_departures (False [default]: a localized state
+    that leaves the computed states through their edge - they carry less than the continuity threshold of it -
+    refuses the run, True: it is recorded in dia-record.txt and the run goes on - use it only if you are aware of the
+    implications)."""
     kind = params.get("localized_carrier", None)
     if kind not in ("hole", "electron", "both"):
         raise ValueError(F"dia_basis='fragment' needs localized_carrier 'hole', 'electron' or 'both', got {kind!r}")
@@ -6437,10 +6440,15 @@ def fragment_options(params):
         raise ValueError(F"localized_excitations = {excitations!r} is not a listed option - 'singles' (the single excitations "
                          F"localized, the double excitations energy eigenstates of the complement) or 'doubles' (the doubles "
                          F"localized as well, by the integer carrier counts of every fragment - the PySCF driver's CASSCF states)")
+    allow = params.get("allow_edge_departures", False)
+    if allow not in (False, True):
+        raise ValueError(F"allow_edge_departures = {allow!r} is not a listed option - False (a localized state that "
+                         F"leaves the computed states through their edge is refused) and True (recorded, the run "
+                         F"goes on) are supported")
     return {"kind": kind, "scheme": scheme, "atoms": atoms, "reordering": reordering,
             "alpha": float(params.get("diabatic_state_reordering_alpha", 0.0)),
             "min_overlap": None if min_overlap is None else float(min_overlap), "tol": tol,
-            "excitations": excitations, "kept_block": kept_block}
+            "excitations": excitations, "kept_block": kept_block, "allow_edge_departures": bool(allow)}
 
 
 def fragment_operators_2block(P_alpha, P_beta=None):
@@ -6468,13 +6476,15 @@ def _native_ao_order(C, resort_idx):
     return out
 
 
-def follow_fragment_states(V_raw, St_adi, groups, state, reordering=0, alpha=0.0, min_overlap=None, step=0):
+def follow_fragment_states(V_raw, St_adi, groups, state, reordering=0, alpha=0.0, min_overlap=None, step=0,
+                           allow_edge_departures=False):
     """One step of the following of the localized states (the per-step form of step 3's _follow_diabatic_states, the
     same interval helper): V_raw (nadi, ndia) the localized states of the step over the adiabatic states in the
     diabatic index order, St_adi the adiabatic time overlap of the step, state the previous step's {V_followed, A, perm,
     energies} or None at the first step. The states of the earlier step are continued within every group (the
     assignment of reordering 1 / 2 / 22, the signs, the polar alignment of 5 / 52), a continuation below the threshold
-    is an edge departure (recorded) or an internal mixing (refused, as step 3 refuses it).
+    is an edge departure (the computed states no longer carry the state - refused unless allow_edge_departures is
+    True, then recorded) or an internal mixing (refused, as step 3 refuses it).
 
     Returns:
         V (array (nadi, ndia)): the followed and aligned states
@@ -6499,6 +6509,13 @@ def follow_fragment_states(V_raw, St_adi, groups, state, reordering=0, alpha=0.0
         floor = step3.CONTINUITY_FLOOR if min_overlap is None else float(min_overlap)
         edge_idx, mixed_idx, unresolved_idx = step3._classify_continuations(d, inside, floor)
         for c in edge_idx:
+            if not allow_edge_departures:
+                raise ValueError(F"the localized state {c} of step {step - 1} left the computed states through their "
+                                 F"edge: |<{c}|{c}>| = {d[c]:.3f} into step {step}, the states carry {inside[c]:.3f} "
+                                 F"of it, its largest other overlap is with the localized state "
+                                 F"{step3._partner(O[c], c)} - from step {step} on the label would name another "
+                                 F"state. allow_edge_departures True records the departure in dia-record.txt and "
+                                 F"lets the run go on - use it only if you are aware of the implications")
             record["edges"].append([step, int(c), round(float(d[c]), 4), round(float(inside[c]), 4),
                                     step3._partner(O[c], c)])
         if len(mixed_idx):
@@ -6521,7 +6538,8 @@ def follow_fragment_states(V_raw, St_adi, groups, state, reordering=0, alpha=0.0
 
 
 def fragment_diabatic_step(route, T, sd_lists, P_frag, E_adi, St_adi, kind, state, reordering=0, alpha=0.0,
-                           min_overlap=None, tol=0.25, E_orb=None, step=0, ci_ops=None, ci_manifold=False):
+                           min_overlap=None, tol=0.25, E_orb=None, step=0, ci_ops=None, ci_manifold=False,
+                           allow_edge_departures=False):
     """One step of the fragment diabatization on the fly: the localization of step 3 on the step's own data, then the
     following of the localized states against the previous step (follow_fragment_states).
 
@@ -6546,7 +6564,7 @@ def fragment_diabatic_step(route, T, sd_lists, P_frag, E_adi, St_adi, kind, stat
         P_frag (list of arrays): the fragment operators in the 2-block window layout (fragment_operators_2block)
         E_adi (array (nadi,)): the adiabatic energies of the propagated states
         St_adi (array (nadi, nadi) or None): the adiabatic time overlap of the step (None at the first step)
-        kind, reordering, alpha, min_overlap, tol: the keys of fragment_options
+        kind, reordering, alpha, min_overlap, tol, allow_edge_departures: the keys of fragment_options
         state (dict or None): the previous step's state (follow_fragment_states), with dia_index
         step (int): the step number, for the records
 
@@ -6614,7 +6632,8 @@ def fragment_diabatic_step(route, T, sd_lists, P_frag, E_adi, St_adi, kind, stat
         raise ValueError(F"fragment_diabatic_step: route {route!r} is not 'ci', 'sd' or 'ci_ops'")
     n = V_raw.shape[1]
     groups = step3._tracking_groups(dia_index) if reordering else [[c] for c in range(n)]
-    V, new_state, record = follow_fragment_states(V_raw, St_adi, groups, state, reordering, alpha, min_overlap, step)
+    V, new_state, record = follow_fragment_states(V_raw, St_adi, groups, state, reordering, alpha, min_overlap, step,
+                                                  allow_edge_departures)
     new_state["energies"] = step3._state_energies([energies])[0]
     new_state["dia_index"] = dia_index
     labels = [-1] * n
@@ -6974,7 +6993,11 @@ def cp2k_compute_adi_impl(q, params, full_id):
                     1 / 2 / 22 the states followed within their group,
                     5 / 52 followed and aligned), diabatic_state_reordering_alpha,
                     diabatic_state_reordering_min_overlap, occupancy_tolerance
-                    (0.25). The following's state persists per trajectory in
+                    (0.25), allow_edge_departures (False [default] - a
+                    localized state that leaves the computed states refuses
+                    the run, True - it is recorded and the run goes on, use
+                    it only if you are aware of the implications). The
+                    following's state persists per trajectory in
                     <wd>/dia-state.npz (a restart resumes it - the time
                     overlap of that call is the identity) and its record in
                     <wd>/dia-record.txt. Requires overlap_backend="sd" and
@@ -7740,7 +7763,8 @@ def cp2k_compute_adi_impl(q, params, full_id):
             U_frag, dia_labels, dia_states[itraj], rec = fragment_diabatic_step(
                 "ci_ops", np.eye(nstates), None, None, E_adi_curr[:nstates], St_frag, frag["kind"],
                 dia_states.get(itraj), frag["reordering"], frag["alpha"], frag["min_overlap"], frag["tol"], None,
-                timestep, ci_ops=(O_hole_sf, O_elec_sf), ci_manifold=high_spin)
+                timestep, ci_ops=(O_hole_sf, O_elec_sf), ci_manifold=high_spin,
+                allow_edge_departures=frag["allow_edge_departures"])
             with open(f"{wd}/spin-flip-record.txt", "a") as rec_f:
                 for k in range(0 if high_spin else 1, nstates):
                     rec_f.write(F"  state {k}  hole on the fragments {np.round([O[k, k] for O in O_hole_sf], 3).tolist()}  "
@@ -7748,7 +7772,8 @@ def cp2k_compute_adi_impl(q, params, full_id):
         else:
             U_frag, dia_labels, dia_states[itraj], rec = fragment_diabatic_step(
                 "ci" if time_dependent else "sd", T_dia, sd_states, P2, E_adi_curr[:nstates], St_frag, frag["kind"],
-                dia_states.get(itraj), frag["reordering"], frag["alpha"], frag["min_overlap"], frag["tol"], E_orb, timestep)
+                dia_states.get(itraj), frag["reordering"], frag["alpha"], frag["min_overlap"], frag["tol"], E_orb,
+                timestep, allow_edge_departures=frag["allow_edge_departures"])
         fragment_state_save(state_file, dia_states[itraj])
         with open(f"{wd}/dia-record.txt", "a") as rf:
             if rec["O"] is None:
@@ -8039,8 +8064,8 @@ def _step_cached(params, itraj, key):
 
 
 CP2K_COMPUTE_ADI_KEYS = frozenset(("E_adi_last", "S_prev", "_ao_atom_map", "_step_results", "act_state",
-                                   "align_mo_phases", "allow_negative_excitation_energy", "allow_unconverged_scf",
-                                   "allow_unconverged_tddfpt",
+                                   "align_mo_phases", "allow_edge_departures", "allow_negative_excitation_energy",
+                                   "allow_unconverged_scf", "allow_unconverged_tddfpt",
                                    "ao_overlap_method", "apply_orthonormalization", "atom_labels",
                                    "carrier_reference", "ci_prev", "ci_source", "ci_threshold", "continuity_lost_pop_max",
                                    "coordinates_prev",
