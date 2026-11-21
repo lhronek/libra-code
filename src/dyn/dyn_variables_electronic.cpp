@@ -1442,6 +1442,43 @@ void dyn_variables::init_electronic_dyn_var(bp::dict _params, Random& rnd){
 }
 
 
+int dyn_variables::moved_active_state(int itraj, int direction){
+/*
+  The label update_active_states gives the active state of trajectory itraj: by proj_perm under the label twins, by the
+  largest weight of its unit vector moved by proj_adi otherwise (direction 1 forward, -1 backward)
+*/
+
+  int nst = nadi;
+  if(label_assignment){
+    // the assignment's permutation moves the label - forward old -> new, backward its inverse
+    int act = act_states[itraj];
+    if(direction==1){ act = proj_perm[itraj][act]; }
+    else if(direction==-1){
+      for(int j=0; j<nst; j++){ if(proj_perm[itraj][j]==act_states[itraj]){ act = j; break; } }
+    }
+    return act;
+  }
+  CMATRIX coeff(nst, 1);
+  MATRIX rho_tmp(nst,nst);
+  coeff = 0.0;
+  coeff.set(act_states[itraj], 0, complex<double>(1.0, 0.0));
+
+  if(direction==1){    coeff = (*proj_adi[itraj]) * coeff; }
+  else if(direction==-1){  coeff = proj_adi[itraj]->H() * coeff; }
+
+  //coeff.max_col_elt(0, max_val, act_states[itraj]);
+  rho_tmp = (coeff * coeff.H()).real();
+  //double max_val = fabs(rho_tmp.get(0,0)); 
+  int max_val_indx = act_states[itraj];
+  double max_val = fabs(rho_tmp.get(max_val_indx, max_val_indx));
+  for(int j=0;j<nst;j++){ 
+    // >= is important !!! not just >
+    // on 2/15/2025:  actually, we need ">"
+    if( fabs(rho_tmp.get(j,j)) > max_val){  max_val_indx = j; max_val = fabs(rho_tmp.get(j,j)); } 
+  }
+  return max_val_indx;
+}
+
 //vector<int> update_active_states(vector<int>& act_states, vector<CMATRIX*>& T){
 void dyn_variables:: update_active_states(int direction, int property){
 /*
@@ -1471,41 +1508,13 @@ void dyn_variables:: update_active_states(int direction, int property){
   int i;
   int nst = nadi;
   CMATRIX coeff(nst, 1);
-  MATRIX rho_tmp(nst,nst);
   complex<double> max_val;
 
   for(int itraj=0; itraj<ntraj; itraj++){
 
     //================ Active states ===================
     if(property==0 || property==2){
-      if(label_assignment){
-        // the assignment's permutation moves the label - forward old -> new, backward its inverse
-        int act = act_states[itraj];
-        if(direction==1){ act = proj_perm[itraj][act]; }
-        else if(direction==-1){
-          for(int j=0; j<nst; j++){ if(proj_perm[itraj][j]==act_states[itraj]){ act = j; break; } }
-        }
-        act_states[itraj] = act;
-      }
-      else{
-      coeff = 0.0;
-      coeff.set(act_states[itraj], 0, complex<double>(1.0, 0.0));
-
-      if(direction==1){    coeff = (*proj_adi[itraj]) * coeff; }
-      else if(direction==-1){  coeff = proj_adi[itraj]->H() * coeff; }
-
-      //coeff.max_col_elt(0, max_val, act_states[itraj]);
-      rho_tmp = (coeff * coeff.H()).real();
-      //double max_val = fabs(rho_tmp.get(0,0)); 
-      int max_val_indx = act_states[itraj];
-      double max_val = fabs(rho_tmp.get(max_val_indx, max_val_indx));
-      for(int j=0;j<nst;j++){ 
-        // >= is important !!! not just >
-        // on 2/15/2025:  actually, we need ">"
-        if( fabs(rho_tmp.get(j,j)) > max_val){  max_val_indx = j; max_val = fabs(rho_tmp.get(j,j)); } 
-      }
-      act_states[itraj] = max_val_indx;
-      }
+      act_states[itraj] = moved_active_state(itraj, direction);
     }
 
     //============ Amplitudes of states ===================

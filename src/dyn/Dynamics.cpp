@@ -334,8 +334,8 @@ CMATRIX Zhu_Liouvillian(double Etot, CMATRIX &Ham, CMATRIX &rho) {
   return L;
 }
 
-MATRIX momenta_on_excited_states(dyn_variables &dyn_var, nHamiltonian *ham,
-                                 int itraj) {
+static MATRIX momenta_on_excited_states(dyn_variables &dyn_var, nHamiltonian *ham,
+                                        int itraj, int st_indx) {
   /**
     Compute the momenta on all excited states given the momentum on the current
     active state such that the total energy is conserved. All done for a given
@@ -351,7 +351,6 @@ MATRIX momenta_on_excited_states(dyn_variables &dyn_var, nHamiltonian *ham,
   CMATRIX Ham(nst, nst);
   Ham = ham->get_ham_adi();
 
-  int st_indx = dyn_var.act_states[itraj];
   double Ekin = dyn_var.compute_kinetic_energy(itraj);
   double Epot = Ham.get(st_indx, st_indx).real();
 
@@ -383,13 +382,18 @@ MATRIX momenta_on_excited_states(dyn_variables &dyn_var, nHamiltonian *ham,
   return res;
 }
 
+MATRIX momenta_on_excited_states(dyn_variables &dyn_var, nHamiltonian *ham,
+                                 int itraj) {
+  return momenta_on_excited_states(dyn_var, ham, itraj, dyn_var.act_states[itraj]);
+}
+
 MATRIX momenta_on_excited_states(dyn_variables &dyn_var, nHamiltonian &ham,
                                  int itraj) {
   return momenta_on_excited_states(dyn_var, &ham, itraj);
 }
 
-void SSY_correction(CMATRIX &Ham, dyn_variables &dyn_var, nHamiltonian *ham,
-                    int itraj) {
+static void SSY_correction(CMATRIX &Ham, dyn_variables &dyn_var, nHamiltonian *ham,
+                           int itraj, int st_indx) {
   /**
     This is a correction of a Hamiltonian according to the phase-correction of
     Shenvi-Subotnik-Yang, 2011
@@ -401,8 +405,7 @@ void SSY_correction(CMATRIX &Ham, dyn_variables &dyn_var, nHamiltonian *ham,
   int nst = dyn_var.nadi;
 
   MATRIX p(ndof, nst);
-  p = momenta_on_excited_states(dyn_var, ham, itraj);
-  int st_indx = dyn_var.act_states[itraj]; // active state index
+  p = momenta_on_excited_states(dyn_var, ham, itraj, st_indx);
   MATRIX p_act(ndof, 1);
   p_act = p.col(st_indx);
   MATRIX p_tmp(ndof, 1);
@@ -416,6 +419,11 @@ void SSY_correction(CMATRIX &Ham, dyn_variables &dyn_var, nHamiltonian *ham,
     Ham.set(i, i, complex<double>(-sm, 0.0));
 
   } // for i
+}
+
+void SSY_correction(CMATRIX &Ham, dyn_variables &dyn_var, nHamiltonian *ham,
+                    int itraj) {
+  SSY_correction(Ham, dyn_var, ham, itraj, dyn_var.act_states[itraj]);
 }
 
 void SSY_correction(CMATRIX &Ham, dyn_variables &dyn_var, nHamiltonian &ham,
@@ -1046,10 +1054,16 @@ static vector<MATRIX> compute_decoherence_rates(dyn_control_params &prms, dyn_va
   return rates;
 }
 
+// the active state's label at the new point: where compute_dynamics moves it after the propagation
+static int active_state_at_new_point(dyn_variables &dyn_var, dyn_control_params &prms, int itraj) {
+  if (prms.tsh_method == 3 || prms.tsh_method == 4 || prms.rep_sh == 0) { return dyn_var.act_states[itraj]; }
+  return dyn_var.moved_active_state(itraj, 1);
+}
+
 static void propagate_amplitudes_adi_exp(int method, double dt, CMATRIX &C,
                                           CMATRIX &T_new, nHamiltonian *ham,
                                           nHamiltonian *ham_prev, int is_ssy,
-                                          dyn_variables &dyn_var, int itraj,
+                                          dyn_variables &dyn_var, int itraj, int act_new,
                                           int t_identity, int t_ampl_skip,
                                           double dt_step) {
   /**
@@ -1098,7 +1112,7 @@ static void propagate_amplitudes_adi_exp(int method, double dt, CMATRIX &C,
 
         Hvib = ham->get_ham_adi_ref();
         if (is_ssy) {
-          SSY_correction(Hvib, dyn_var, ham, itraj);
+          SSY_correction(Hvib, dyn_var, ham, itraj, act_new);
         }
         exp_(B, Hvib, complex<double>(0.0, -0.5 * dt));
 
@@ -1119,7 +1133,7 @@ static void propagate_amplitudes_adi_exp(int method, double dt, CMATRIX &C,
 
         Hvib = ham->get_ham_adi_ref();
         if (is_ssy) {
-          SSY_correction(Hvib, dyn_var, ham, itraj);
+          SSY_correction(Hvib, dyn_var, ham, itraj, act_new);
         }
         exp_(A, Hvib, complex<double>(0.0, -0.5 * dt));
 
@@ -1139,7 +1153,7 @@ static void propagate_amplitudes_adi_exp(int method, double dt, CMATRIX &C,
 
         Hvib = ham->get_ham_adi_ref();
         if (is_ssy) {
-          SSY_correction(Hvib, dyn_var, ham, itraj);
+          SSY_correction(Hvib, dyn_var, ham, itraj, act_new);
         }
         if (!t_identity) { Hvib.product(adjoint(T_new), Hvib, T_new); }
         Hvib += Hvib_old;
@@ -1173,7 +1187,7 @@ static void propagate_amplitudes_adi_exp(int method, double dt, CMATRIX &C,
 
         Hvib = ham->get_hvib_adi_ref();
         if (is_ssy) {
-          SSY_correction(Hvib, dyn_var, ham, itraj);
+          SSY_correction(Hvib, dyn_var, ham, itraj, act_new);
         }
 
         Hvib += Hvib_old;
@@ -1192,7 +1206,7 @@ static void propagate_amplitudes_adi_exp(int method, double dt, CMATRIX &C,
 
         Hvib = ham->get_hvib_adi_ref();
         if (is_ssy) {
-          SSY_correction(Hvib, dyn_var, ham, itraj);
+          SSY_correction(Hvib, dyn_var, ham, itraj, act_new);
         }
         if (!t_identity) { Hvib.product(adjoint(T_new), Hvib, T_new); }
 
@@ -1211,7 +1225,7 @@ static void propagate_amplitudes_adi_exp(int method, double dt, CMATRIX &C,
 
         Hvib = ham->get_hvib_adi_ref();
         if (is_ssy) {
-          SSY_correction(Hvib, dyn_var, ham, itraj);
+          SSY_correction(Hvib, dyn_var, ham, itraj, act_new);
         }
 
         Hvib += Hvib_old;
@@ -1242,7 +1256,7 @@ static void propagate_amplitudes_adi_exp(int method, double dt, CMATRIX &C,
         // half-way
         Hvib = ham->get_hvib_adi_ref();
         if (is_ssy) {
-          SSY_correction(Hvib, dyn_var, ham, itraj);
+          SSY_correction(Hvib, dyn_var, ham, itraj, act_new);
         }
         if (!t_identity) { Hvib.product(adjoint(T_new), Hvib, T_new); }
 
@@ -1270,7 +1284,7 @@ static void propagate_amplitudes_adi_exp(int method, double dt, CMATRIX &C,
         // Propagate with the new Ham
         Hvib = ham->get_hvib_adi_ref();
         if (is_ssy) {
-          SSY_correction(Hvib, dyn_var, ham, itraj);
+          SSY_correction(Hvib, dyn_var, ham, itraj, act_new);
         }
         if (!t_identity) { Hvib.product(adjoint(T_new), Hvib, T_new); }
         exp_(A, Hvib, complex<double>(0.0, -0.5 * dt));
@@ -1296,7 +1310,7 @@ static void propagate_amplitudes_adi_exp(int method, double dt, CMATRIX &C,
 
         Hvib = ham->get_ham_adi_ref();
         if (is_ssy) {
-          SSY_correction(Hvib, dyn_var, ham, itraj);
+          SSY_correction(Hvib, dyn_var, ham, itraj, act_new);
         }
         if (!t_identity) { Hvib.product(adjoint(T_new), Hvib, T_new); }
         Hvib = magnus2_generator(Hvib_old, Hvib, dt_step);
@@ -1400,7 +1414,7 @@ void propagate_electronic(dyn_variables &dyn_var, nHamiltonian *Ham,
     // Hvib dressings align data frames with the real T on every substep
     int t_skip = (isub < num_el - 1);
     propagate_amplitudes_adi_exp(method, dt, Coeff, T_new, Ham->children[0],
-                                 Ham_prev->children[0], 0, dyn_var, 0,
+                                 Ham_prev->children[0], 0, dyn_var, 0, 0,
                                  prms.assume_always_consistent, t_skip,
                                  prms.dt);
   } else {
@@ -1461,6 +1475,7 @@ void propagate_electronic(dyn_variables &dyn_var, nHamiltonian *Ham,
     if (prms.assume_always_consistent) {
       T_new.identity();
     }
+    int act_new = is_ssy ? active_state_at_new_point(dyn_var, prms, itraj) : 0;
     // per-nuclear-step reprojection: the amplitude-side factors apply
     // on the last substep only, while the Hvib dressings align data
     // frames with the real T on every substep (see the NBRA fast path
@@ -1645,7 +1660,7 @@ void propagate_electronic(dyn_variables &dyn_var, nHamiltonian *Ham,
 
       if (method <= 9 || (method >= 100 && method <= 109)) {
         propagate_amplitudes_adi_exp(method, dt, C, T_new, ham, ham_prev,
-                                     is_ssy, dyn_var, itraj,
+                                     is_ssy, dyn_var, itraj, act_new,
                                      prms.assume_always_consistent,
                                      t_skip, prms.dt);
       }
@@ -1663,7 +1678,7 @@ void propagate_electronic(dyn_variables &dyn_var, nHamiltonian *Ham,
 
         Hvib = ham->get_ham_adi();
         if (is_ssy) {
-          SSY_correction(Hvib, dyn_var, ham, itraj);
+          SSY_correction(Hvib, dyn_var, ham, itraj, act_new);
         }
         propagate_electronic_rot(0.5 * dt, C, Hvib);
         // early substeps: undo the relabel, keep the dressing
@@ -1679,7 +1694,7 @@ void propagate_electronic(dyn_variables &dyn_var, nHamiltonian *Ham,
         }
         Hvib = ham->get_ham_adi();
         if (is_ssy) {
-          SSY_correction(Hvib, dyn_var, ham, itraj);
+          SSY_correction(Hvib, dyn_var, ham, itraj, act_new);
         }
 
         propagate_electronic_rot(0.25 * dt, C, Hvib_old);
@@ -1701,7 +1716,7 @@ void propagate_electronic(dyn_variables &dyn_var, nHamiltonian *Ham,
 
         Hvib = ham->get_ham_adi();
         if (is_ssy) {
-          SSY_correction(Hvib, dyn_var, ham, itraj);
+          SSY_correction(Hvib, dyn_var, ham, itraj, act_new);
         }
         Hvib = T_new.H() * Hvib * T_new;
         Hvib += Hvib_old;
@@ -1731,7 +1746,7 @@ void propagate_electronic(dyn_variables &dyn_var, nHamiltonian *Ham,
 
         Hvib = ham->get_hvib_adi();
         if (is_ssy) {
-          SSY_correction(Hvib, dyn_var, ham, itraj);
+          SSY_correction(Hvib, dyn_var, ham, itraj, act_new);
         }
 
         Hvib += Hvib_old;
@@ -1749,7 +1764,7 @@ void propagate_electronic(dyn_variables &dyn_var, nHamiltonian *Ham,
 
         Hvib = ham->get_hvib_adi();
         if (is_ssy) {
-          SSY_correction(Hvib, dyn_var, ham, itraj);
+          SSY_correction(Hvib, dyn_var, ham, itraj, act_new);
         }
         Hvib = T_new.H() * Hvib * T_new;
 
@@ -1769,7 +1784,7 @@ void propagate_electronic(dyn_variables &dyn_var, nHamiltonian *Ham,
 
         Hvib = ham->get_ham_adi();
         if (is_ssy) {
-          SSY_correction(Hvib, dyn_var, ham, itraj);
+          SSY_correction(Hvib, dyn_var, ham, itraj, act_new);
         }
         Hvib = T_new.H() * Hvib * T_new;
         Hvib = magnus2_generator(Hvib_old, Hvib, prms.dt);
@@ -1902,7 +1917,7 @@ void propagate_electronic(dyn_variables &dyn_var, nHamiltonian *Ham,
         if (is_ssy) { SSY_correction(Hvib, dyn_var, ham_prev, itraj); }
         exp_(A, Hvib, complex<double>(0.0, -0.5 * dt));
         Hvib = ham->get_ham_adi();
-        if (is_ssy) { SSY_correction(Hvib, dyn_var, ham, itraj); }
+        if (is_ssy) { SSY_correction(Hvib, dyn_var, ham, itraj, act_new); }
         exp_(B, Hvib, complex<double>(0.0, -0.5 * dt));
         CMATRIX U(B * T_new * A);
         if (t_skip) { U = T_new.H() * U; }
@@ -1921,7 +1936,7 @@ void propagate_electronic(dyn_variables &dyn_var, nHamiltonian *Ham,
         if (is_ssy) { SSY_correction(Hvib, dyn_var, ham_prev, itraj); }
         exp_(B, Hvib, complex<double>(0.0, -0.25 * dt));
         Hvib = ham->get_ham_adi();
-        if (is_ssy) { SSY_correction(Hvib, dyn_var, ham, itraj); }
+        if (is_ssy) { SSY_correction(Hvib, dyn_var, ham, itraj, act_new); }
         exp_(A, Hvib, complex<double>(0.0, -0.5 * dt));
         CMATRIX U(B * T_new.H() * A * T_new * B);
         if (!t_skip) { U = T_new * U; }
@@ -1938,7 +1953,7 @@ void propagate_electronic(dyn_variables &dyn_var, nHamiltonian *Ham,
         Hvib = ham->get_ham_adi();
         if (is_ssy) {
           SSY_correction(Hvib_prev, dyn_var, ham_prev, itraj);
-          SSY_correction(Hvib, dyn_var, ham, itraj);
+          SSY_correction(Hvib, dyn_var, ham, itraj, act_new);
         }
         CMATRIX col(nst, 1);
         RHO = *dyn_var.dm_adi[itraj];
@@ -1965,7 +1980,7 @@ void propagate_electronic(dyn_variables &dyn_var, nHamiltonian *Ham,
         Hvib = ham->get_ham_adi();
         if (is_ssy) {
           SSY_correction(Hvib_prev, dyn_var, ham_prev, itraj);
-          SSY_correction(Hvib, dyn_var, ham, itraj);
+          SSY_correction(Hvib, dyn_var, ham, itraj, act_new);
         }
         CMATRIX col(nst, 1);
         RHO = *dyn_var.dm_adi[itraj];
@@ -2022,7 +2037,7 @@ void propagate_electronic(dyn_variables &dyn_var, nHamiltonian *Ham,
         Hvib = T_new.H() * ham->get_ham_adi() * T_new; // "raw" to dyn-const
         Hvib_prev = ham_prev->get_ham_adi();
         if (is_ssy) {
-          SSY_correction(Hvib, dyn_var, ham, itraj);
+          SSY_correction(Hvib, dyn_var, ham, itraj, act_new);
           SSY_correction(Hvib_prev, dyn_var, ham_prev, itraj);
         }
         Hvib = magnus2_generator(Hvib_prev, Hvib, prms.dt);

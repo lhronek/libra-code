@@ -849,6 +849,7 @@ class dyn_variables{
   void update_density_matrix(bp::dict dyn_params, bp::object compute_model, bp::dict model_params, int lvl);
 
   void update_active_states(int direction, int property);
+  int moved_active_state(int itraj, int direction);   ///< the label update_active_states gives the active state
   void update_active_states();
   void set_active_states_diff_rep(int rep_sh, Random& rnd);
 
