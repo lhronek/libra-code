@@ -704,7 +704,7 @@ class DynControlParams:
     #:  5 2-points, Hvib integration with the new point T-dressed, with exp_
     #:  6 same as 4, but without projection matrices (T_new = I)
     #:  7 split 2-point Hvib: exp(old half), T-dressed exp(new half), one reprojection
-    #:  8 as 7 with the SSY correction before the T dressing (the same step without do_ssy)
+    #:  8 the same propagator as 7
     #:  9 LD, original with the second Magnus term, with exp_
     #: 10 same as 0, but with rotations
     #: 11 same as 1, but with rotations

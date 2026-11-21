@@ -1153,7 +1153,7 @@ class dyn_control_params{
          5              -  2-points, Hvib integration with the new point T-dressed, with exp_
          6              -  same as 4, but without projection matrices (T_new = I)
          7              -  split 2-point Hvib: exp(old half), T-dressed exp(new half), one reprojection
-         8              -  as 7 with the SSY correction before the T dressing (the same step without do_ssy)
+         8              -  the same propagator as 7
          9              -  ld, original with the second Magnus term: exp(-i (A + B) dt/2 + (dt^2/12) [A, B]), A the old and
                            B the new Hamiltonian in the old frame - for H linear in the step 2 has the error constant
                            -1/12 and 0 has +1/24, this one neither

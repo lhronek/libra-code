@@ -1191,10 +1191,10 @@ static void propagate_amplitudes_adi_exp(int method, double dt, CMATRIX &C,
         }
 
         Hvib = ham->get_hvib_adi_ref();
-        if (!t_identity) { Hvib.product(adjoint(T_new), Hvib, T_new); }
         if (is_ssy) {
           SSY_correction(Hvib, dyn_var, ham, itraj);
         }
+        if (!t_identity) { Hvib.product(adjoint(T_new), Hvib, T_new); }
 
         Hvib += Hvib_old;
         exp_(A, Hvib, complex<double>(0.0, -0.5 * dt));
@@ -1241,10 +1241,10 @@ static void propagate_amplitudes_adi_exp(int method, double dt, CMATRIX &C,
         // Propagate the new coefficients using the transformed new Hamiltonian,
         // half-way
         Hvib = ham->get_hvib_adi_ref();
-        if (!t_identity) { Hvib.product(adjoint(T_new), Hvib, T_new); }
         if (is_ssy) {
           SSY_correction(Hvib, dyn_var, ham, itraj);
         }
+        if (!t_identity) { Hvib.product(adjoint(T_new), Hvib, T_new); }
 
         exp_(A, Hvib, complex<double>(0.0, -0.5 * dt));
         // T applies once, after both half-steps: a mid-step adjoint(T)
@@ -1257,7 +1257,7 @@ static void propagate_amplitudes_adi_exp(int method, double dt, CMATRIX &C,
       } // method == 7 && 107
 
       else if (method == 8 || method == 108) {
-        // split 2-point Hvib as 7, the SSY correction before the T dressing
+        // split 2-point Hvib, the same step as 7
 
         // Propagate with the old Ham
         Hvib_old = ham_prev->get_hvib_adi_ref(); // T is the identity matrix
@@ -1556,8 +1556,7 @@ void propagate_electronic(dyn_variables &dyn_var, nHamiltonian *Ham,
       } else if (method == 7 || method == 107 || method == 8 || method == 108) {
         // split 2-point Hvib_dia: half a step with the old Hamiltonian, half
         // with the new, the metric moving half-way in each (the adiabatic 7
-        // and 8 differ in the order of the SSY correction and the T dressing,
-        // both absent here)
+        // and 8 are one step)
         CMATRIX Sdia_mid(0.5 * (Sdia_old + Sdia));
         Hvib = ham_prev->get_hvib_dia();
         dia_exp_step(0.5 * dt, C, Hvib, Sdia_old, Sdia_mid);
@@ -1621,8 +1620,8 @@ void propagate_electronic(dyn_variables &dyn_var, nHamiltonian *Ham,
            5              -  2-points, Hvib, integration with the second-point
          correction of Hvib, with exp_ 6              -  2-points, Hvib, no
          reordering
-           7              -  split 2-points, Hvib, T dressing then SSY, with exp_
-           8              -  as 7, SSY then T dressing, with exp_
+           7              -  split 2-points, Hvib, the new point T-dressed, with exp_
+           8              -  the same step as 7
 
           10              -  same as 0, but with rotations
           11              -  same as 1, but with rotations
@@ -1749,10 +1748,10 @@ void propagate_electronic(dyn_variables &dyn_var, nHamiltonian *Ham,
         }
 
         Hvib = ham->get_hvib_adi();
-        Hvib = T_new.H() * Hvib * T_new;
         if (is_ssy) {
           SSY_correction(Hvib, dyn_var, ham, itraj);
         }
+        Hvib = T_new.H() * Hvib * T_new;
 
         Hvib += Hvib_old;
 
