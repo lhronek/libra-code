@@ -2034,12 +2034,13 @@ void propagate_electronic(dyn_variables &dyn_var, nHamiltonian *Ham,
         // multiply up to the exponent of the one step
         CMATRIX Hvib(ham->nadi, ham->nadi);
         CMATRIX Hvib_prev(ham->nadi, ham->nadi);
-        Hvib = T_new.H() * ham->get_ham_adi() * T_new; // "raw" to dyn-const
+        Hvib = ham->get_ham_adi();
         Hvib_prev = ham_prev->get_ham_adi();
         if (is_ssy) {
           SSY_correction(Hvib, dyn_var, ham, itraj, act_new);
           SSY_correction(Hvib_prev, dyn_var, ham_prev, itraj);
         }
+        Hvib = T_new.H() * Hvib * T_new; // "raw" to dyn-const
         Hvib = magnus2_generator(Hvib_prev, Hvib, prms.dt);
 
         L = make_Liouvillian(Hvib);
