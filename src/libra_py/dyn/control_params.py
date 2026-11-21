@@ -685,6 +685,14 @@ class DynControlParams:
     #:  1 based on QTAG propagator
     #:  2 based on modified QTAG propagator (Z at two times) - no transfer between the eigenstates of ham_dia
     #:  3 non-Hermitian integrator with 2-point Hvib_dia
+    #:  4, 5, 6 the same 2-point step as 3
+    #:  7, 8 split 2-point: exp(old half), exp(new half), the metric moving half-way in each
+    #:  9 2-point Hvib_dia with the second Magnus term
+    #: 10 crude splitting by rotations: old half, new half
+    #: 11 symmetric splitting by rotations: old quarter, new half, old quarter
+    #: 12, 14, 15 2-point Hvib_dia by rotations
+    #: 13 1-point Hvib_dia (the old Hamiltonian) by rotations
+    #: 19 same as 9, but with rotations
     #: 
     #: for `rep_tdse = 1` (adiabatic):  1** - with NBRA
     #: -1 No propagation
@@ -693,23 +701,30 @@ class DynControlParams:
     #:  2 LD, original, with exp_
     #:  3 1-point, Hvib integration, with exp_
     #:  4 2-points, Hvib integration, with exp_
-    #:  5 3-points, Hvib, integration with the second-point correction of Hvib, with exp_
+    #:  5 2-points, Hvib integration with the new point T-dressed, with exp_
     #:  6 same as 4, but without projection matrices (T_new = I)
+    #:  7 split 2-point Hvib: exp(old half), T-dressed exp(new half), one reprojection
+    #:  8 as 7 with the SSY correction before the T dressing (the same step without do_ssy)
+    #:  9 LD, original with the second Magnus term, with exp_
     #: 10 same as 0, but with rotations
     #: 11 same as 1, but with rotations
     #: 12 same as 2, but with rotations
     #: 13 same as 3, but with rotations
     #: 14 same as 4, but with rotations
     #: 15 same as 5, but with rotations
+    #: 19 same as 9, but with rotations
     #:
     #: for `rep_tdse = 2` ( diabatic, density matrix formalism): 1** - with NBRA
     #:  0 mid-point Hvib with the second-point correction of Hvib
+    #:  9 same as 0 with the second Magnus term
     #: 
     #: for `rep_tdse = 3` ( adiabatic, density matrix formalism): 1** - with NBRA
     #:  0 the twin of the amplitude integrator 0 (rho -> U rho U^H with its two half exponentials around the relabel)
     #:  1 the twin of the amplitude integrator 1 (the symmetric splitting B T A T^H B on rho)
+    #:  9 same as 0 with the second Magnus term
     #: 10 the twin of the amplitude integrator 10 (the rotation propagator on the columns of rho)
     #: 11 the twin of the amplitude integrator 11 (the symmetric splitting with rotations)
+    #: 19 same as 9, but with rotations
     #: 20 Zhu Liouvillian - a scheme of its own, not a twin (the coherence phases driven by sqrt(E_tot - E_i), TSH runs only)
     electronic_integrator: int = 0
 
