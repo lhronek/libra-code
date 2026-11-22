@@ -63,7 +63,7 @@ def curr_and_final_step_job(istep, fstep, njobs, njob):
 
         fstep (int): The final time step for molecular dynamics trajectory which
                      the user wants to start the calculations with. This paramter
-                     is set in the input file for submitting the jobs.
+                     is set in the input file for submitting the jobs. The step is included.
 
         njobs (int): The number of jobs specified by user.
 

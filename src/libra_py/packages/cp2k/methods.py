@@ -753,7 +753,7 @@ def cp2k_distribute(istep, fstep, nsteps_this_job, cp2k_positions, cp2k_input, c
 
         fstep (int): The final time step for molecular dynamics trajectory which
                      the user wants to start the calculations with. This paramter
-                     is set in the input file for submitting the jobs.
+                     is set in the input file for submitting the jobs. The step is included.
 
         nsteps_this_job (int): The number of step for the job to be distributed.
 
@@ -2281,7 +2281,7 @@ def distribute_cp2k_libint_jobs(
 
         istep (integer): The initial step of the MD trajectory.
 
-        fstep (integer): The final step of the MD trajectory.
+        fstep (integer): The final step of the MD trajectory, included.
 
         njobs (integer): The number of jobs.
 
@@ -2969,8 +2969,8 @@ def extract_energies_sparse(params):
             * dt (float): The time step
             * prefix (string): The prefix of the files
             * suffix (string): The suffix of the files
-            * istep (integer): The initial step
-            * fstep (integer): The final step
+            * istep (integer): The first step read
+            * fstep (integer): One past the last step - the steps istep .. fstep-1 are read
     Returns:
         md_time (nparray): Contains the md time and can be used for plotting
         energies (nparray): The energies of each state

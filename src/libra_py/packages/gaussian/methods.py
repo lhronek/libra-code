@@ -259,7 +259,7 @@ def gaussian_distribute(istep, fstep, nsteps_this_job, trajectory_xyz_file, gaus
 
         istep (integer): The initial time step in the trajectory xyz file.
 
-        fstep (integer): The final time step in the trajectory xyz file.
+        fstep (integer): The final time step in the trajectory xyz file, included.
 
         nsteps_this_job (integer): The number of steps for this job.
 

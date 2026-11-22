@@ -191,8 +191,8 @@ def compute_ci_energies_midpoint(ci_energies, _params):
     Args:
         ci_energies (list of lists): energies of the MB states
         num_excited_states (int): number of excited states
-        istep (int): step at which to start counting
-        fstep (int): stap at which to stop counting
+        istep (int): the first step counted
+        fstep (int): one past the last step - the steps istep .. fstep-1 are counted
 
     Returns:
         ci_midpoint_energies (list of CMATRIX): energies in Ha. Ground state energy is set to zero
@@ -303,8 +303,8 @@ def make_T_matrices(ci_coefficients, ci_basis_states, spin_components, sd_states
         sd_basis_states_unique (list): 1 of each of the SP transitions (and its spin) that made up the considered CI states
         _params (dict): control parameters
             * **_params["number_of_states"]** (int): number of excited MB states [default: 1]
-            * **_params["isnap"] (int): step at which to start counting  [ default: 0 ]
-            * **_params["fsnap"] (int): step at which to stop counting [ default: 1]
+            * **_params["isnap"] (int): the first step counted  [ default: 0 ]
+            * **_params["fsnap"] (int): one past the last step - the steps isnap .. fsnap-1 are counted [ default: 1]
             * **_params["outdir"] (string): output directory for the T matricies [ default: "res"]
             * **_params["verbosity"] (int): level of extra m messages you wanna see [ default: 0 - no debug info ]
 
@@ -442,8 +442,8 @@ def make_T_matrices_fast(ci_coefficients, ci_basis_states, spin_components, sd_b
         sd_basis_states_unique (list): 1 of each of the SP transitions (and its spin) that made up the considered CI states
         _params (dict): control parameters
             * **_params["number_of_states"]** (int): number of excited MB states [default: 1]
-            * **_params["isnap"] (int): step at which to start counting  [ default: 0 ]
-            * **_params["fsnap"] (int): step at which to stop counting [ default: 1]
+            * **_params["isnap"] (int): the first step counted  [ default: 0 ]
+            * **_params["fsnap"] (int): one past the last step - the steps isnap .. fsnap-1 are counted [ default: 1]
             * **_params["outdir"] (string): output directory for the T matricies [ default: "res"]
             * **_params["verbosity"] (int): level of extra m messages you wanna see [ default: 0 - no debug info ]
 

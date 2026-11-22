@@ -2015,8 +2015,8 @@ def sort_unique_SD_basis(E_ks, sd_states_unique, sd_states_reindexed, _params):
             sorting_type ( (string) ): "energy"   - sort by energy
                                        "identity" - sort by identity
 
-            isnap (int): step from which to start counting
-            fsnap (int): step at which to stop counting
+            isnap (int): the first step counted
+            fsnap (int): one past the last step - the steps isnap .. fsnap-1 are counted
 
         Returns:
             E_sd (list of CMATRIX): SD energies at each timestep
@@ -2347,9 +2347,10 @@ def run_step3_ks_nacs_libint(params):
             * **params['active_space']** (list): a list that contains the indices of specific states
             * **params['ks_homo_index']** (integer): the index of the KS HOMO + 1 (it starts from 1)
             * **params['data_dim']** (integer): the dimension of the energy/overlap matrices stored as .npz
-            * **params['start_time']** (integer): the initial step for reading the files
-            * **params['finish_time']** (integer): one past the last step read - a folder holding fewer frames ends the
-                range at the last frame present, with a WARNING naming the first missing file
+            * **params['start_time']** (integer): the first step - the step k is the interval of the frames k and k+1
+            * **params['finish_time']** (integer): one past the last step - the steps start_time .. finish_time-1 are
+                computed, the frames start_time .. finish_time are read. A folder holding fewer frames ends the range
+                at the last frame present, with a WARNING naming the first missing file
             * **params['sorting_type']** (string): it performs sorting the elements of the overlap matrices
                 either by their 'energy' or 'identity'.
             * **params['apply_phase_correction']** (bool): a True or False flag for performing the phase-correction
@@ -5356,8 +5357,9 @@ def run_step3_sd_nacs_libint(params):
             * **params['active_space']** (list): a list that contains the indices of specific states
             * **params['ks_homo_index']** (integer): the index of the KS HOMO + 1 (it starts from 1)
             * **params['data_dim']** (integer): the dimension of the energy/overlap matrices stored as .npz
-            * **params['start_time']** (integer): the initial step for reading the files
-            * **params['finish_time']** (integer): one past the last step read - a folder holding fewer frames ends the
+            * **params['start_time']** (integer): the first frame read
+            * **params['finish_time']** (integer): one past the last frame - the frames start_time .. finish_time-1 are
+                read, Hvib and St are written for start_time .. finish_time-2. A folder holding fewer frames ends the
                 range at the last frame present, with a WARNING naming the first missing file
             * **params['sorting_type']** (string): it performs sorting the elements of the overlap matrices
                                                    either by their 'energy' or 'identity'.
