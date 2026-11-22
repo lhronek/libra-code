@@ -1197,7 +1197,8 @@ class dyn_control_params{
 
   /**
     Whether transform the amplitudes by the T transformation matrix
-         0              - do not transform by the T matrix (naive, but potentially correct approach) 
+         0              - do not transform by the T matrix (naive, but potentially correct approach): the switch that
+                          assume_always_consistent 1 is, with its rules
          1              - do transform it (as in LD, but maybe not needed if we directly transform basis)
   */
   int ampl_transformation_method;
@@ -1206,7 +1207,8 @@ class dyn_control_params{
   /**
     If set to True (1), we will force the reprojection matrix T_new to be the identity matrix. This effectively
     removes basis-reprojection (local diabatization) approach and turns on the "naive" approach where
-    no trivial crossings exist - a step whose projector moves a label is refused.
+    no trivial crossings exist - a step whose projector moves a label is refused. ampl_transformation_method 0 is the
+    same switch.
 
     Options:
 
@@ -1292,6 +1294,7 @@ class dyn_control_params{
 
   void sanity_check();
   int rotation_projector() const;   ///< 1 for the St-rotation projectors -1, 5, 6 and their label twins -12, 52, 62
+  int no_reprojection() const;      ///< 1 under assume_always_consistent 1 or ampl_transformation_method 0: T taken as I
   void set_parameters(bp::dict params);
 
   /// the MATRIX parameters (NULL = unset) take a copy of x, the matrix held before is freed

@@ -685,7 +685,7 @@ void update_Hamiltonian_variables(dyn_control_params &prms,
         // and only the relabel routes need it folded back into the
         // re-signed amplitude gauge afterwards
         int rotation_proj = prms.rotation_projector();
-        int relabel_gauge = (prms.assume_always_consistent == 0 && !rotation_proj);
+        int relabel_gauge = (!prms.no_reprojection() && !rotation_proj);
         // the relabel routes swap the labels of a pair that crosses within the step
         // (an unresolved crossing) and move the amplitudes along. The raw St of a
         // swapped pair turns by nearly pi/2: its antisymmetric part is 1/dt or 0 by

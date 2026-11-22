@@ -329,6 +329,13 @@ int dyn_control_params::rotation_projector() const {
 }
 
 
+int dyn_control_params::no_reprojection() const {
+  /** The propagation takes the step's projector as the identity - the amplitudes are not reprojected and the
+      Hamiltonian is taken as it comes: assume_always_consistent 1, or ampl_transformation_method 0 */
+  return (assume_always_consistent==1 || ampl_transformation_method==0);
+}
+
+
 void dyn_control_params::sanity_check(){
 
   /// the MMST representation is a stub: no propagation branch exists for it,
@@ -618,15 +625,16 @@ void dyn_control_params::sanity_check(){
   }
 
   /// the frame IS the accumulated projector, and the adiabatic amplitudes
-  /// have to apply the same projector step by step - under
-  /// assume_always_consistent they take it as the identity, so C_dia = U C_adi
+  /// have to apply the same projector step by step - without reprojection
+  /// they take it as the identity, so C_dia = U C_adi
   /// would mix a frame the amplitudes never saw
-  if(ham_transform_method==4 && rep_tdse==1 && assume_always_consistent==1){
+  std::string no_reproj = (assume_always_consistent==1) ? "assume_always_consistent = 1" : "ampl_transformation_method = 0";
+  if(ham_transform_method==4 && rep_tdse==1 && no_reprojection()){
     std::cout<<"Error in dyn_control_params::sanity_check: ham_transform_method = 4"
         <<" accumulates the per-step projector into the local-diabatization frame, which"
-        <<" the adiabatic amplitudes (rep_tdse = 1) must apply as well -"
-        <<" assume_always_consistent = 1 makes them take it as the identity; set"
-        <<" assume_always_consistent = 0\n";
+        <<" the adiabatic amplitudes (rep_tdse = 1) must apply as well - "
+        <<no_reproj<<" makes them take it as the identity; set"
+        <<" assume_always_consistent = 0 and ampl_transformation_method = 1\n";
     std::cout << std::flush; throw std::runtime_error("libra C++ error - see the message printed above");
   }
 
@@ -682,14 +690,15 @@ void dyn_control_params::sanity_check(){
     int ld_int = (m==0 || m==1 || m==2 || m==9 || m==10 || m==11 || m==12 || m==19);
     int hvib_int = (m==3 || m==4 || m==5 || m==7 || m==8 || m==13 ||
                     m==14 || m==15);
-    if(ld_int && (!rot_proj || assume_always_consistent==1)){
+    if(ld_int && (!rot_proj || no_reprojection())){
       std::cout<<"Error in dyn_control_params::sanity_check: the bare-energy"
           <<" local-diabatization integrator (electronic_integrator = "
           <<electronic_integrator<<") carries the whole electronic coupling"
           <<" through the St-derived rotation projector - it requires"
-          <<" state_tracking_algo -1, 5, 6 (or -12, 52, 62) and assume_always_consistent = 0"
-          <<" (got state_tracking_algo = "<<state_tracking_algo
+          <<" state_tracking_algo -1, 5, 6 (or -12, 52, 62), assume_always_consistent = 0"
+          <<" and ampl_transformation_method = 1 (got state_tracking_algo = "<<state_tracking_algo
           <<", assume_always_consistent = "<<assume_always_consistent
+          <<", ampl_transformation_method = "<<ampl_transformation_method
           <<"); a relabel-only or identity projector freezes the electronic"
           <<" subsystem\n";
       std::cout << std::flush; throw std::runtime_error("libra C++ error - see the message printed above");
@@ -697,15 +706,15 @@ void dyn_control_params::sanity_check(){
     // the NAC-side sign correction re-signs the couplings by continuity
     // (raw gauge) - a relabel projector re-signs the amplitudes instead -
     // both at once double-correct every eigenvector branch switch
-    if(do_nac_phase_correction==1 && !rot_proj && assume_always_consistent==0){
+    if(do_nac_phase_correction==1 && !rot_proj && !no_reprojection()){
       std::cout<<"Error in dyn_control_params::sanity_check: do_nac_phase_correction = 1"
           <<" together with a relabel projector (state_tracking_algo = "<<state_tracking_algo
-          <<", assume_always_consistent = 0) corrects each eigenvector sign flip twice -"
-          <<" once in the NACs, once in the amplitudes; use it only with"
-          <<" assume_always_consistent = 1 (no projector), or drop it\n";
+          <<", assume_always_consistent = 0, ampl_transformation_method = 1) corrects each eigenvector sign"
+          <<" flip twice - once in the NACs, once in the amplitudes; use it only with"
+          <<" assume_always_consistent = 1 or ampl_transformation_method = 0 (no projector), or drop it\n";
       std::cout << std::flush; throw std::runtime_error("libra C++ error - see the message printed above");
     }
-    if(hvib_int && rot_proj && assume_always_consistent==0){
+    if(hvib_int && rot_proj && !no_reprojection()){
       std::cout<<"Error in dyn_control_params::sanity_check: the NAC-carrying"
           <<" Hvib integrator (electronic_integrator = "<<electronic_integrator
           <<") double-counts the basis rotation under the St-derived rotation"
@@ -757,14 +766,15 @@ void dyn_control_params::sanity_check(){
   if(rep_tdse==3){
     int m = electronic_integrator % 100;
     int rot_proj = rotation_projector();
-    if((m==0 || m==1 || m==9 || m==10 || m==11 || m==19 || m==20) && (!rot_proj || assume_always_consistent==1)){
+    if((m==0 || m==1 || m==9 || m==10 || m==11 || m==19 || m==20) && (!rot_proj || no_reprojection())){
       std::cout<<"Error in dyn_control_params::sanity_check: the adiabatic"
           <<" density-matrix integrator (electronic_integrator = "
           <<electronic_integrator<<") carries the electronic coupling"
           <<" through the St-derived rotation projector - it requires"
-          <<" state_tracking_algo -1, 5, 6 (or -12, 52, 62) and assume_always_consistent = 0"
-          <<" (got state_tracking_algo = "<<state_tracking_algo
-          <<", assume_always_consistent = "<<assume_always_consistent<<")\n";
+          <<" state_tracking_algo -1, 5, 6 (or -12, 52, 62), assume_always_consistent = 0"
+          <<" and ampl_transformation_method = 1 (got state_tracking_algo = "<<state_tracking_algo
+          <<", assume_always_consistent = "<<assume_always_consistent
+          <<", ampl_transformation_method = "<<ampl_transformation_method<<")\n";
       std::cout << std::flush; throw std::runtime_error("libra C++ error - see the message printed above");
     }
   }

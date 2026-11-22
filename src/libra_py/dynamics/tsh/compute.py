@@ -1221,14 +1221,15 @@ def run_dynamics(dyn_var, _dyn_params, ham, compute_model, _model_params, rnd, i
             * **dyn_params["ampl_transformation_method"]** (int): Whether transform the amplitudes by the T
               transformation matrix:
 
-              - 0: do not transform by the T matrix (naive, but potentially correct approach)
+              - 0: do not transform by the T matrix (naive, but potentially correct approach): the switch that
+                assume_always_consistent 1 is, with its rules
               - 1: do transform it (as in LD, but maybe not needed if we directly transform basis)
 
 
             * **dyn_params["assume_always_consistent"]** (int): If set to True (1), we will force the reprojection matrix
               T_new to be the identity matrix. This effectively removes basis-reprojection (local diabatization) approach
               and turns on the "naive" approach where no trivial crossings exist - a step whose projector moves a
-              label is refused.
+              label is refused. ampl_transformation_method 0 is the same switch.
 
               - 0: No - we do want to use the LD approaches by default. [ default]
               - 1: Yes - one may need to turn on additional state tracking and phase correction methods

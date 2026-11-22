@@ -1747,7 +1747,7 @@ void rotate_nab_phase(dyn_variables &dyn_var, nHamiltonian &ham,
     vector<int> &is_mixed = dyn_var.is_mixed[traj];
 
     CMATRIX T_new(*dyn_var.proj_adi[traj]);
-    if (prms.assume_always_consistent) {
+    if (prms.no_reprojection()) {
       T_new.identity();
     }
 

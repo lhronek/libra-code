@@ -1084,11 +1084,12 @@ static void refuse_moved_label(dyn_variables &dyn_var, dyn_control_params &prms,
       if (to != i) {
         cout << "Error in propagate_electronic(): ";
         if (method == 6 || method == 106) { cout << "electronic_integrator = " << method; }
-        else { cout << "assume_always_consistent = 1"; }
+        else if (prms.assume_always_consistent == 1) { cout << "assume_always_consistent = 1"; }
+        else { cout << "ampl_transformation_method = 0"; }
         cout << " keeps the electronic variables on the labels of the previous step, and the projector of"
              << " trajectory " << itraj << " moves the label of state " << i << " to " << to
              << " - the active state would follow it and they would not. Use an integrator that reprojects"
-             << " them (5 or 7) with assume_always_consistent = 0\n";
+             << " them (5 or 7) with assume_always_consistent = 0 and ampl_transformation_method = 1\n";
         std::cout << std::flush; throw std::runtime_error("libra C++ error - see the message printed above");
       }
     }
@@ -1407,10 +1408,10 @@ void propagate_electronic(dyn_variables &dyn_var, nHamiltonian *Ham,
     nst = -1;
   } // to throw an error
 
-  // integrator 6 and assume_always_consistent keep the electronic variables on the previous step's labels,
-  // compute_dynamics moves the active state by the projector - a projector that moves a label parts the two
+  // integrator 6 and a propagation without reprojection keep the electronic variables on the previous step's
+  // labels, compute_dynamics moves the active state by the projector - one that moves a label parts the two
   if ((isub == 0 || isub == num_el - 1) && (rep == 1 || rep == 3) && driver_moves_active_state(prms) &&
-      (method == 6 || method == 106 || prms.assume_always_consistent == 1)) {
+      (method == 6 || method == 106 || prms.no_reprojection())) {
     refuse_moved_label(dyn_var, prms, method);
   }
 
@@ -1457,7 +1458,7 @@ void propagate_electronic(dyn_variables &dyn_var, nHamiltonian *Ham,
     int t_skip = (isub < num_el - 1);
     propagate_amplitudes_adi_exp(method, dt, Coeff, T_new, Ham->children[0],
                                  Ham_prev->children[0], 0, dyn_var, 0, 0,
-                                 prms.assume_always_consistent, t_skip,
+                                 prms.no_reprojection(), t_skip,
                                  prms.dt);
   } else {
 
@@ -1514,7 +1515,7 @@ void propagate_electronic(dyn_variables &dyn_var, nHamiltonian *Ham,
 
     */
     CMATRIX T_new(*dyn_var.proj_adi[itraj]);
-    if (prms.assume_always_consistent) {
+    if (prms.no_reprojection()) {
       T_new.identity();
     }
     int act_new = is_ssy ? active_state_at_new_point(dyn_var, prms, itraj) : 0;
@@ -1703,7 +1704,7 @@ void propagate_electronic(dyn_variables &dyn_var, nHamiltonian *Ham,
       if (method <= 9 || (method >= 100 && method <= 109)) {
         propagate_amplitudes_adi_exp(method, dt, C, T_new, ham, ham_prev,
                                      is_ssy, dyn_var, itraj, act_new,
-                                     prms.assume_always_consistent,
+                                     prms.no_reprojection(),
                                      t_skip, prms.dt);
       }
 
