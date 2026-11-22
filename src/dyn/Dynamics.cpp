@@ -2746,7 +2746,7 @@ void compute_dynamics(dyn_variables &dyn_var, bp::dict dyn_params,
 
   // In the interval [t, t + dt], we may have experienced the basis reordering,
   // so we need to change the active adiabatic state
-  if (prms.tsh_method == 3 or prms.tsh_method == 4 or prms.rep_sh == 0) {
+  if (!driver_moves_active_state(prms)) {
     // Don't update states based on amplitudes, in the LZ method
     ;
     ;
