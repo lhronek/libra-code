@@ -529,13 +529,17 @@ def read_atom_coords(filename, step):
     This function reads the trajectory xyz file and returns the atoms and coordinates of step^th geometry.
     Args:
         filename (string): The path to the trajectory xyz file.
-        step (integer): The step to be extracted.
+        step (integer): The step to be extracted, counted from 0 - a step outside the frames of the file is refused.
     Returns:
         atoms (list): A list that contains the atoms names.
         coords (nparray): A numpy array that contains the X,Y, and Z coordinates of each atom.
     """
     lines = read_lines_cached(filename)
     natoms = int(lines[0].split()[0])
+    nframes = len(lines) // (natoms + 2)
+    if not 0 <= step < nframes:
+        raise IndexError(F"read_atom_coords: frame {step} was asked of {filename}, which holds the frames 0 to "
+                         F"{nframes - 1}")
     coords = []
     start = step * (natoms + 2) + 2
     end = start + natoms
