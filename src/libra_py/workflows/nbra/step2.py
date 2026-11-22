@@ -571,9 +571,11 @@ def run_cp2k_libint_step2(params):
                              all_xyzfiles (string): The directory to save the coordinate files extracted per step
                                                     (coord-N.xyz).
 
-                             istep (integer): The initial step.
+                             istep (integer): The first frame of the trajectory to compute, counted from 0.
 
-                             fstep (integer): The final step.
+                             fstep (integer): One past the last frame - the frames istep .. fstep-1 are computed. A
+                                              trajectory that ends earlier ends the range at its last frame, with a
+                                              WARNING.
 
                              lowest_orbital (integer): The lowest orbital considered in the calculations.
 
@@ -742,6 +744,9 @@ def run_cp2k_libint_step2(params):
         CP2K_methods.fill_cell_from_template(params, params['cp2k_diag_input_template'])
     if params['is_periodic'] and params['translational_vectors'] is None:
         params['translational_vectors'] = translational_vectors_of(params)
+    # a trajectory cut short ends the window where its frames end, with a WARNING
+    params['fstep'] = data_read.clip_frame_range(params['istep'], params['fstep'], params['trajectory_xyz_filename'],
+                                                 'step2.run_cp2k_libint_step2')
 
     # Making the required directories for gatherig all the information needed
     # including the overlap data and pdos files. The logfiles do not contain

@@ -59,6 +59,24 @@ def clip_step_range(start, finish, files_of, where):
             return step
     return finish
 
+
+def clip_frame_range(start, finish, filename, where):
+    """The end of the frames [start, finish) that the xyz trajectory `filename` holds, `finish` at most - the twin of
+    clip_step_range for the frames of one file. A trajectory shorter than the range asked ends it at its last frame and
+    the WARNING names the range asked and the range found - a start outside the trajectory raises, there is nothing to
+    go on with"""
+    lines = read_lines_cached(filename)
+    nframes = len(lines) // (int(lines[0].split()[0]) + 2)
+    if not 0 <= start < nframes:
+        raise IndexError(F"{where}: frame {start} was asked of {filename}, which holds the frames 0 to "
+                         F"{nframes - 1} - nothing to continue with")
+    if finish > nframes:
+        print(F"WARNING in {where}: frames {start} to {finish - 1} were requested but {filename} ends at frame "
+              F"{nframes - 1} - continuing with frames {start} to {nframes - 1}")
+        return nframes
+    return finish
+
+
 # the keys get_all_data reads from its params dict - refused at the entry
 GET_ALL_DATA_KEYS = frozenset((
     "Hvib_im_prefix", "Hvib_im_suffix", "Hvib_re_prefix", "Hvib_re_suffix", "St_re_prefix", "St_re_suffix", "is_sparse",
