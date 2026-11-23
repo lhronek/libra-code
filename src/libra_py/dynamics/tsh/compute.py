@@ -1232,7 +1232,9 @@ def run_dynamics(dyn_var, _dyn_params, ham, compute_model, _model_params, rnd, i
               label is refused. ampl_transformation_method 0 is the same switch.
 
               - 0: No - we do want to use the LD approaches by default. [ default]
-              - 1: Yes - one may need to turn on additional state tracking and phase correction methods
+              - 1: Yes - with couplings computed along the run (nac_update_method 1 or 2) set
+                do_nac_phase_correction 1: do_phase_correction does not reach the amplitudes, and an eigenvector
+                that switches its sign makes the population transfer through that passage wrong
 
 
             * **dyn_params["thermally_corrected_nbra"]** (int): Flag setting to use the thermal correction to NBRA:

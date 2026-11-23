@@ -1213,7 +1213,9 @@ class dyn_control_params{
     Options:
 
       - 0: No - we do want to use the LD approaches by default. [ default]
-      - 1: Yes - one may need to turn on additional state tracking and phase correction methods
+      - 1: Yes - with couplings computed along the run (nac_update_method 1 or 2) set do_nac_phase_correction 1:
+           do_phase_correction does not reach the amplitudes, and an eigenvector that switches its sign makes the
+           population transfer through that passage wrong
   */
   int assume_always_consistent;
 
