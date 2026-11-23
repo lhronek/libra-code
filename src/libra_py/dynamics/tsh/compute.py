@@ -402,19 +402,20 @@ def run_dynamics(dyn_var, _dyn_params, ham, compute_model, _model_params, rnd, i
                 - 1: adiabatic representation, wfc [ default ]
                 - 2: diabatic representation, density matrix (e.g. Liouville's picture)
                 - 3: adiabatic representation, density matrix (e.g. Liouville's picture)
-                     2 and 3 propagate the density matrix alone - the amplitudes keep their t0 values: the
-                     Ehrenfest and QTSH forces and energies (force_method 2 / 3) and the decoherence rates
-                     (decoherence_times_type 2 / 4 / 5) take their density-matrix forms tr(A rho) there, the
-                     collapse-type corrections and DISH act on the variable of their basis in every representation (the
-                     adiabatic one for decoherence_algo 0 / 1 / 3 / 4 / 7 and DISH under rep_sh 1, the diabatic one for
-                     decoherence_algo 8 and DISH under rep_sh 0) - the propagated one when the representation matches,
-                     otherwise the corrected variable is written through into the propagated one (adopt_adiabatic /
-                     adopt_diabatic) before the end-of-step recompute - SHXF / MQCXF (5 / 6) derive it for each half
-                     step in the frame of the amplitude propagation (the previous step's basis until the last
-                     substep's relabel) and write it back - an explicit
-                     Cadi / Cdia / q_mm / p_mm in properties_to_save is refused and the default list drops them
                 - 4: MMST adiabatic representation, wfc - reserved, not implemented (rejected by
                      sanity_check - use rep_tdse 1 with force_method 2 and sqc_gamma)
+
+                2 and 3 propagate the density matrix alone - the amplitudes keep their t0 values: the
+                Ehrenfest and QTSH forces and energies (force_method 2 / 3) and the decoherence rates
+                (decoherence_times_type 2 / 4 / 5) take their density-matrix forms tr(A rho) there, the
+                collapse-type corrections and DISH act on the variable of their basis in every representation (the
+                adiabatic one for decoherence_algo 0 / 1 / 3 / 4 / 7 and DISH under rep_sh 1, the diabatic one for
+                decoherence_algo 8 and DISH under rep_sh 0) - the propagated one when the representation matches,
+                otherwise the corrected variable is written through into the propagated one (adopt_adiabatic /
+                adopt_diabatic) before the end-of-step recompute - SHXF / MQCXF (5 / 6) derive it for each half
+                step in the frame of the amplitude propagation (the previous step's basis until the last
+                substep's relabel) and write it back - an explicit
+                Cadi / Cdia / q_mm / p_mm in properties_to_save is refused and the default list drops them
 
             * **dyn_params["ham_update_method"]** ( int ): How to update Hamiltonian and which type of
                 Hamiltonian to update
@@ -1164,6 +1165,7 @@ def run_dynamics(dyn_var, _dyn_params, ham, compute_model, _model_params, rnd, i
               they follow their exp_ partners only while |coupling| dt / hbar << 1: at 0.24 rad a step the populations
               are off by 0.7 within 2e4 steps where 9 is off by 0.01 (in the adiabatic representation the propagated
               matrix is nearly diagonal and the twins agree to 1e-4)
+
               Any other value is refused by sanity_check - it would leave the amplitudes untouched
 
               rep_tdse = 1 (adiabatic):  1** - with NBRA
