@@ -190,7 +190,7 @@ MATRIX coherence_intervals(CMATRIX &Coeff, MATRIX &rates) {
     Prezhdo, O. V. Decoherence-Induced Surface Hopping. J. Chem. Phys. 2012,
     137, 22A545.
 
-    1/tau_i  (t) =  sum_(j!=i)^nstates {  rho_ii(t) * rate_ij }
+    1/tau_i  (t) =  sum_(j!=i)^nstates {  rho_jj(t) * rate_ij }
 
 
     \param[in] Coeff Amplitudes of the electronic states
@@ -240,7 +240,7 @@ MATRIX coherence_intervals(CMATRIX &Coeff, vector<MATRIX> &rates) {
     Prezhdo, O. V. Decoherence-Induced Surface Hopping. J. Chem. Phys. 2012,
     137, 22A545.
 
-    1/tau_i  (t) =  sum_(j!=i)^nstates {  rho_ii(t) * rate_ij }
+    1/tau_i  (t) =  sum_(j!=i)^nstates {  rho_jj(t) * rate_ij }
 
 
     \param[in] Coeff - CMATRIX(nstates, ntraj) Amplitudes of the electronic
