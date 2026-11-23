@@ -5502,7 +5502,6 @@ def run_step3_sd_nacs_libint(params):
             * **params['npz_file_ks_homo_index']** (integer): the KS HOMO index of the raw npz files.
             * **params['is_many_body']** (bool): a True or False flag for computing the overlaps and energies
                                                  for many-body states
-            * **params['use_multiprocessing']** (bool): a True or False flag for using multiprocessing
             * **params['isUKS']** (integer): if this value is set to `1`, the unrestricted spin calculations are considered.
             * **params['logfile_directory']** (string): the full path to logfile directory
             * **params['es_software']** (string): software name - values that it can take are 'cp2k', 'gaussian', and 'dftb+'
