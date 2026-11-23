@@ -4759,12 +4759,12 @@ def run_step3_pod(params):
             * **params['nac_algo']** (int): 0 alone - the route writes the HST couplings (St^T - St) / 2 dt.
             * **params['blas_num_threads']** (integer): the BLAS threads of the run. Default (None): 1 - the route is
                 serial and its matrices are small. 0 leaves the thread pool alone.
-            Every key the route does not read is refused: the former option names with their present names, the
-            keys of the SD route's Kohn-Sham basis (num_occ_states and its kin) with a pointer to
-            num_occ_states_per_block, any other unknown key with the list of the route's keys.
             * **params['apply_orthonormalization']**: the vocabulary of the SD route is accepted and has no effect -
                 the block states are orthonormal within every frame by construction (S^-1/2 v of the Lowdin frame),
                 their Lowdin factors are the identity
+            Every key the route does not read is refused: the former option names with their present names, the
+            keys of the SD route's Kohn-Sham basis (num_occ_states and its kin) with a pointer to
+            num_occ_states_per_block, any other unknown key with the list of the route's keys.
 
     Returns:
         dict: the report written to pod_route_report.json
