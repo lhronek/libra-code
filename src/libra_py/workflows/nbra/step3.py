@@ -4606,7 +4606,8 @@ def run_step3_pod(params):
     route). With the phase
     (-1)^i on the determinant of the i-th basis state (i in the basis order) the one-body Hamiltonian h between the
     determinants is H_hole = tr(h_act) 1 - h_act, h_act the POD Hamiltonian over the basis states, and their time
-    overlap is det(St_act) times the cofactor matrix of St_act, St_act the time overlaps of the basis states -
+    overlap is det(St_act) times the cofactor matrix of St_act, St_act the time overlaps of the basis states
+    (the cofactors the overlaps of the hole's spin channel, det(St_act) the closed shell of the other channel) -
     equal to St_act itself to first order in the frame spacing. The signs of the printed block states are followed
     along the trajectory by the sign of <s(k)|s(k+1)> - a basis state whose |<s(k)|s(k+1)>| falls below the floor
     1/sqrt(2) does not continue itself (two block states of one fragment swap between the frames) and the run is
