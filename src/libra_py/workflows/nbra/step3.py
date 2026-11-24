@@ -2331,8 +2331,6 @@ def run_step3_ks_nacs_libint(params):
     """
     This function runs the step3 for computing NACs for Kohn-Sham states.
     It performs phase-correction and orthonormalization for the overlaps.
-    For now, we do not include the state reordering algorithm but will add it in
-    the future.
 
     Args:
 
@@ -5342,7 +5340,6 @@ def run_step3_sd_nacs_libint(params):
     """
     This function runs the step3 for computing NACs between SDs.
     It performs phase-correction and orthonormalization for the overlaps.
-    For now, we do not include state reordering algorithm but it will be added later.
 
     Args:
 
