@@ -6297,7 +6297,6 @@ def compute_sd_overlaps_in_parallel(step, params):
 
 def _compute_sd_overlaps(step, params):
     start_time = params['start_time']
-    res_dir_1 = params['path_to_npz_files']
     active_space = params.get('active_space', None)
     active_space2 = ( np.array(active_space) + 1 ).tolist() # conversion to a different convention
     sd_states_reindexed_sorted = params['sd_states_reindexed_sorted']
@@ -6325,8 +6324,7 @@ def _compute_sd_overlaps(step, params):
                          allow_dirty=_allow_dirty)
     # This is not needed anymore as we use the numpy approach
     # that works with numpy array of the matrices below
-    x = sp.load_npz(F'{res_dir_1}/St_ks_{step+start_time}.npz').todense() 
-    print("original dimensions of the S and ST matrices", x.shape )
+    print("original dimensions of the S and ST matrices", (params['data_dim'], params['data_dim']))
     print("the dimensions of the reduced S and ST matrices", st_ks.shape)
 
     # Computing the overlaps for SDs
