@@ -883,6 +883,10 @@ def run_dynamics(dyn_var, _dyn_params, ham, compute_model, _model_params, rnd, i
                     with the parameter lambda = 1/decoherence time - this distribution corresponds to
                     the statistics of wait times between the Poisson-distributed events (decoherence)
                     This is what the original DISH meant to do  [ default ]
+                - 2: events without a memory: in every step a state has an event with the probability
+                    dt/decoherence time, whatever its counter says, and at most one state of a trajectory has
+                    one (probabilities that sum to more than 1 are scaled down together). The mean time
+                    between the events of a state is then its decoherence time at any time step
 
 
             * **dyn_params["decoherence_times_type"]** ( int ): Type of dephasing times/rates calculation:
