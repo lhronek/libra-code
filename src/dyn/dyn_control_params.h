@@ -730,6 +730,8 @@ class dyn_control_params{
       - 2: events without a memory: whatever its counter says, a state has an event in a step with the probability
            that dish_decoherence_event_probability selects, and at most one state of a trajectory has one
            (probabilities that sum to more than 1 are scaled down together)
+      - 21: events without a memory as with 2, but every state draws on its own, and all states with an event in a
+            step are handled in that step one after another, in a random order
       - 22: a number kept per state: it is drawn from the exponential distribution of mean 1 and every step uses up
             dt/decoherence time of it, also while the state waits. A state with nothing left of its number has its
             event - one state of a trajectory in a step - and its new number is added to what the old one went below
@@ -741,7 +743,7 @@ class dyn_control_params{
   int dish_decoherence_event_option;
 
   /**
-    The probability of a decoherence event of a state in one time step, read by the option 2 of
+    The probability of a decoherence event of a state in one time step, read by the options 2 and 21 of
     dish_decoherence_event_option.
     Possible options:
       - 0: dt/decoherence time - the mean time between the events of a state is its decoherence time, and the chance

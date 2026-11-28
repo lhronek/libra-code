@@ -75,7 +75,7 @@ vector<int> decoherence_event(MATRIX& coherence_time, MATRIX& coherence_interval
       if(decoherence_event_option==0){  tau = coherence_interval.get(i, traj); }
       else if(decoherence_event_option==1){  tau = rnd.exponential(1.0/coherence_interval.get(i, traj)); }
       else{
-        std::cout<<"Error in decoherence_event(): decoherence_event_option = "<<decoherence_event_option<<" has no branch here (implemented: 0, 1 - the options 2 and 22 read the control parameters, the form with prms takes them)\n";
+        std::cout<<"Error in decoherence_event(): decoherence_event_option = "<<decoherence_event_option<<" has no branch here (implemented: 0, 1 - the forms with prms take the options 2, 21 and 22)\n";
         std::cout << std::flush; throw std::runtime_error("libra C++ error - see the message printed above");
       }
         
@@ -236,6 +236,67 @@ vector<int> decoherence_event(MATRIX& coherence_time, MATRIX& coherence_budget, 
 
 }
 
+vector< vector<int> > decoherence_events(MATRIX& coherence_time, MATRIX& coherence_budget, MATRIX& coherence_interval,
+                                         dyn_control_params& prms, Random& rnd){
+/**
+  For each trajectory the states that experience a decoherence event in this step, in the order in which the DISH
+  steps handle them - an empty list where none does. The options 0, 1, 2 and 22 of dish_decoherence_event_option name
+  one state at most, by the form of decoherence_event with prms, and
+  dish_decoherence_event_option : 21 - events without a memory as with 2, but every state draws on its own with the
+                                       probability that dish_decoherence_event_probability selects (dt/decoherence
+                                       time above 1 is certain), and all states with an event are named, in a
+                                       random order
+*/
+
+  int i,traj;
+  int ntraj = coherence_interval.n_cols;
+  int nst = coherence_interval.n_rows;
+
+  vector< vector<int> > res(ntraj);
+
+  if(prms.dish_decoherence_event_option==21){
+
+    for(traj=0; traj < ntraj; traj++){
+
+      vector<int> fired;  /// the states that have an event in this step
+      for(i=0;i<nst;i++){
+        double tau = coherence_interval.get(i, traj);
+        double prob = 0.0;
+        if(tau > 0.0){
+          if(prms.dish_decoherence_event_probability==0){  prob = prms.dt/tau;  }
+          else if(prms.dish_decoherence_event_probability==1){  prob = -expm1(-prms.dt/tau);  }
+          else{
+            std::cout<<"Error in decoherence_events(): dish_decoherence_event_probability = "<<prms.dish_decoherence_event_probability<<" has no branch here (implemented: 0, 1)\n";
+            std::cout << std::flush; throw std::runtime_error("libra C++ error - see the message printed above");
+          }
+        }
+        else if(tau <= 0.0){  prob = 1.0;  }
+        if(rnd.uniform(0.0, 1.0) < prob){  fired.push_back(i);  }
+      }
+
+      if(fired.size()>1){
+        vector<int> order(fired.size(),0);
+        randperm(fired.size(), fired.size(), order, rnd);
+        for(i=0;i<(int)fired.size();i++){  res[traj].push_back(fired[order[i]]);  }
+      }
+      else{  res[traj] = fired;  }
+
+    }// for traj
+
+  }
+  else{
+
+    vector<int> one( decoherence_event(coherence_time, coherence_budget, coherence_interval, prms, rnd) );
+    for(traj=0; traj < ntraj; traj++){
+      if(one[traj]>-1){  res[traj].push_back(one[traj]);  }
+    }
+
+  }
+
+  return res;
+
+}
+
 vector<int> decoherence_event(MATRIX& coherence_time, MATRIX& coherence_interval, Random& rnd){
 
   return decoherence_event(coherence_time, coherence_interval, 0, rnd);
@@ -281,26 +342,30 @@ static vector<int> dish_core(dyn_variables& dyn_var, nHamiltonian& ham, CMATRIX&
 //    cout<<"coherence_interval =\n";
 //    coherence_interval.show_matrix();
  
-    /// Determine which states may experience decoherence event
-    /// If the decohered_states[traj] == -1, this means no basis states on the trajectory traj
-    /// have experienced the decoherence event, othervise the variable will contain an index of 
-    /// such state for each trajectory
-    vector<int> decohered_states( decoherence_event(coherence_time, coherence_budget, coherence_interval, prms, rnd) );
+    /// Determine which states experience a decoherence event: decohered_states[traj] lists the states of the
+    /// trajectory traj that do, in the order in which they are handled - an empty list for a trajectory
+    /// that continues its coherent evolution
+    vector< vector<int> > decohered_states( decoherence_events(coherence_time, coherence_budget, coherence_interval, prms, rnd) );
 
 //    cout<<"coherence_time = \n"; coherence_time.show_matrix();
 //    cout<<"Decohered states \n";
-//    for(int a=0; a<decohered_states.size(); a++){ cout<<" "<<decohered_states[a]; } cout<<endl;
+//    for(int a=0; a<decohered_states.size(); a++){
+//      for(int b=0; b<decohered_states[a].size(); b++){ cout<<" "<<decohered_states[a][b]; }
+//      cout<<" |";
+//    }
+//    cout<<endl;
 //    cout<<"======= In dish... ==========\n";
 
     for(traj=0; traj < ntraj; traj++){
 
-      int istate = decohered_states[traj];
+      /// The events of a step are handled one after another: while they are, act_states[traj] holds the active
+      /// state that the earlier events of the step have left - after the last it gets back the value it came with
+      int start_state = act_states[traj];
+      for(std::size_t ev=0; ev<decohered_states[traj].size(); ev++){
+
+        int istate = decohered_states[traj][ev];
 
 //      cout<<"   == Trajectory "<<traj<<"  decohered state: "<<istate<<" ===\n";
-
-      /// Exclude the situation when no decoherence event occurs (-1)
-      /// in those cases we just continue the coherent evolution
-      if(istate>-1){
 
         /// No matter what happens with the wavefunctions or whether the hops are accepted,
         /// the cohrence interval is reset for the decohered state, since the state 
@@ -425,7 +490,10 @@ static vector<int> dish_core(dyn_variables& dyn_var, nHamiltonian& ham, CMATRIX&
 
         }/// decohered state is the inactive state
 
-      }// istate > -1
+        act_states[traj] = final_states[traj];
+
+      }// for ev
+      act_states[traj] = start_state;
     
     }// for traj
 
@@ -501,17 +569,17 @@ static void dish_rev2023_core(CMATRIX& Coeff, MATRIX& coherence_time, MATRIX& co
   }
 
   // Determine the if any state may be subject to decoherence event
-  vector<int> decohered_states( decoherence_event(coherence_time, coherence_budget, coherence_interval, prms, rnd) );
+  vector< vector<int> > decohered_states( decoherence_events(coherence_time, coherence_budget, coherence_interval, prms, rnd) );
 
 
   // Handle
   for(traj=0; traj < ntraj; traj++){
 
-    int istate = decohered_states[traj];
+    /// The events of a step are handled one after another - an empty list for a trajectory that continues
+    /// its coherent evolution
+    for(std::size_t ev=0; ev<decohered_states[traj].size(); ev++){
 
-    /// Exclude the situation when no decoherence event occurs (-1)
-    /// in those cases we just continue the coherent evolution
-    if(istate>-1){ 
+      int istate = decohered_states[traj][ev];
 
       /// The cohrence interval is reset for the decohered state, since the state
       /// has experienced a decoherence event
@@ -527,7 +595,7 @@ static void dish_rev2023_core(CMATRIX& Coeff, MATRIX& coherence_time, MATRIX& co
       if(ksi<=prob){  collapse(Coeff, traj, istate, collapse_option);  }
       else{   project_out(Coeff, traj, istate);    }
 
-    }// decoherence event is found
+    }// for ev
   }// for traj
 
 }// dish_rev2023
@@ -692,10 +760,11 @@ static vector<int> dish_dm_core(dyn_variables& dyn_var, nHamiltonian& ham, vecto
     vector<int> final_states(act_states);
     MATRIX coherence_interval(nst, ntraj);
     coherence_interval = coherence_intervals_dm(dm, decoherence_rates);
-    vector<int> decohered_states( decoherence_event(coherence_time, coherence_budget, coherence_interval, prms, rnd) );
+    vector< vector<int> > decohered_states( decoherence_events(coherence_time, coherence_budget, coherence_interval, prms, rnd) );
     for(traj=0; traj < ntraj; traj++){
-      int istate = decohered_states[traj];
-      if(istate>-1){
+      int start_state = act_states[traj];   // act_states[traj] holds the active state the earlier events of the step have left
+      for(std::size_t ev=0; ev<decohered_states[traj].size(); ev++){
+        int istate = decohered_states[traj][ev];
         coherence_time.set(istate, traj, 0.0);
         double prob = dm[traj]->get(istate, istate).real();
         double ksi = rnd.uniform(0.0, 1.0);
@@ -740,7 +809,9 @@ static vector<int> dish_dm_core(dyn_variables& dyn_var, nHamiltonian& ham, vecto
               project_out_dm(*dm[traj], istate);
             }
         }
+        act_states[traj] = final_states[traj];
       }
+      act_states[traj] = start_state;
     }
     return final_states;
 }
@@ -787,10 +858,10 @@ static void dish_rev2023_dm_core(vector<CMATRIX*>& dm, MATRIX& coherence_time, M
   else {
     coherence_interval = coherence_intervals_dm(dm, decoherence_rates);
   }
-  vector<int> decohered_states( decoherence_event(coherence_time, coherence_budget, coherence_interval, prms, rnd) );
+  vector< vector<int> > decohered_states( decoherence_events(coherence_time, coherence_budget, coherence_interval, prms, rnd) );
   for(traj=0; traj < ntraj; traj++){
-    int istate = decohered_states[traj];
-    if(istate>-1){
+    for(std::size_t ev=0; ev<decohered_states[traj].size(); ev++){
+      int istate = decohered_states[traj][ev];
       coherence_time.set(istate, traj, 0.0);
       double prob = dm[traj]->get(istate, istate).real();
       double ksi = rnd.uniform(0.0, 1.0);
