@@ -417,7 +417,7 @@ void dyn_control_params::sanity_check(){
     {"qtsh_force_option", qtsh_force_option, {0, 1, 2}},
     {"use_kcrpmd", use_kcrpmd, {0, 1}},
     {"decoherence_algo", (int)decoherence_algo, {-1, 0, 1, 3, 4, 5, 6, 7, 8, 9}},
-    {"dish_decoherence_event_option", dish_decoherence_event_option, {0, 1, 2}},
+    {"dish_decoherence_event_option", dish_decoherence_event_option, {0, 1, 2, 22}},
     {"dish_decoherence_event_probability", dish_decoherence_event_probability, {0, 1}},
     {"decoherence_times_type", decoherence_times_type, {-1, 0, 1, 2, 3, 4, 5}},
     {"dephasing_informed", dephasing_informed, {0, 1}},

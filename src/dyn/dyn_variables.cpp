@@ -218,6 +218,8 @@ void dyn_variables::allocate_dish(){
 
     coherence_time = new MATRIX(nadi, ntraj);
     coherence_time_dia = new MATRIX(ndia, ntraj);
+    coherence_budget = new MATRIX(nadi, ntraj);
+    coherence_budget_dia = new MATRIX(ndia, ntraj);
     dish_vars_status = 1;
 
   }
@@ -511,6 +513,8 @@ dyn_variables::dyn_variables(const dyn_variables& x){
     // Copy content
     *coherence_time = *x.coherence_time;
     *coherence_time_dia = *x.coherence_time_dia;
+    *coherence_budget = *x.coherence_budget;
+    *coherence_budget_dia = *x.coherence_budget_dia;
 
   }// if DISH vars
 
@@ -723,6 +727,8 @@ dyn_variables::~dyn_variables(){
   if(dish_vars_status==1){
     delete coherence_time;
     delete coherence_time_dia;
+    delete coherence_budget;
+    delete coherence_budget_dia;
 
     dish_vars_status = 0;
   }

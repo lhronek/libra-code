@@ -913,7 +913,7 @@ void export_dyn_methods_objects(){
   def("decoherence_event", expt_decoherence_event_v1);
 
   vector<int> (*expt_decoherence_event_v3)
-  (MATRIX& coherence_time, MATRIX& coherence_interval, dyn_control_params& prms, Random& rnd) = &decoherence_event;
+  (MATRIX& coherence_time, MATRIX& coherence_budget, MATRIX& coherence_interval, dyn_control_params& prms, Random& rnd) = &decoherence_event;
   def("decoherence_event", expt_decoherence_event_v3);
 
   vector<int> (*expt_decoherence_event_v2)

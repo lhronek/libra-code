@@ -16,6 +16,7 @@
 
 #include "Surface_Hopping.h"
 #include <stdexcept>
+#include <limits>
 #include "Energy_and_Forces.h"
 #include "dyn_decoherence.h"
 #include "dyn_hop_acceptance.h"
@@ -74,7 +75,7 @@ vector<int> decoherence_event(MATRIX& coherence_time, MATRIX& coherence_interval
       if(decoherence_event_option==0){  tau = coherence_interval.get(i, traj); }
       else if(decoherence_event_option==1){  tau = rnd.exponential(1.0/coherence_interval.get(i, traj)); }
       else{
-        std::cout<<"Error in decoherence_event(): decoherence_event_option = "<<decoherence_event_option<<" has no branch here (implemented: 0, 1 - the option 2 reads the control parameters, the form with prms takes it)\n";
+        std::cout<<"Error in decoherence_event(): decoherence_event_option = "<<decoherence_event_option<<" has no branch here (implemented: 0, 1 - the options 2 and 22 read the control parameters, the form with prms takes them)\n";
         std::cout << std::flush; throw std::runtime_error("libra C++ error - see the message printed above");
       }
         
@@ -156,17 +157,79 @@ static vector<int> decoherence_event_no_memory(MATRIX& coherence_interval, int d
 
 }
 
-vector<int> decoherence_event(MATRIX& coherence_time, MATRIX& coherence_interval, dyn_control_params& prms, Random& rnd){
+static vector<int> decoherence_event_budget(MATRIX& coherence_budget, MATRIX& coherence_interval, double dt, Random& rnd){
+/**
+  The option 22 of decoherence_event - a number kept per state. A state's number is drawn from the exponential
+  distribution of mean 1 and every step uses up dt/coherence_interval_i of it, also while the state waits: the state
+  is due when nothing of its number is left. One due state of a trajectory has its event in a step, and its new
+  number is added to what the old one went below zero by - a state's events then come at the rate
+  1/coherence_interval_i at any time step, as long as the states of a trajectory ask for less than one event a step.
+  As with the other options, a state whose interval is not positive is due at once and a state whose interval is no
+  number uses nothing up.
+
+  coherence_budget - MATRIX(nst, ntraj) - what is left of each state's number: 0 - to be drawn, negative - due
+  coherence_interval - MATRIX(nst, ntraj) - the coherence interval of each state
+  dt - the time step
+  Return: for each trajectory the state that experiences the decoherence event, -1 where none does
+*/
+
+  int i,traj;
+  int ntraj = coherence_interval.n_cols;
+  int nst = coherence_interval.n_rows;
+
+  const double nothing_left = -std::numeric_limits<double>::min();  /// due with nothing below zero - 0 stands for a number to be drawn
+
+  vector<int> res(ntraj, -1);
+
+  for(traj=0; traj < ntraj; traj++){
+
+    vector<int> due;  /// the states with nothing left of their number
+    for(i=0;i<nst;i++){
+      double tau = coherence_interval.get(i, traj);
+      double left = coherence_budget.get(i, traj);
+      if(left == 0.0){  left = rnd.exponential(1.0);  }
+      if(tau > 0.0){  left -= dt/tau;  }
+      else if(tau <= 0.0 && left > 0.0){  left = nothing_left;  }
+      if(left == 0.0){  left = nothing_left;  }
+      if(left < 0.0){  due.push_back(i);  }
+      coherence_budget.set(i, traj, left);
+    }
+
+    if(due.size()>0){
+      vector<int> selection(1,0);
+      randperm(1, due.size(), selection, rnd);
+      res[traj] = due[selection[0]];
+      double left = coherence_budget.get(res[traj], traj) + rnd.exponential(1.0);
+      if(left == 0.0){  left = nothing_left;  }
+      coherence_budget.set(res[traj], traj, left);
+    }
+
+  }// for traj
+
+  return res;
+
+}
+
+vector<int> decoherence_event(MATRIX& coherence_time, MATRIX& coherence_budget, MATRIX& coherence_interval, dyn_control_params& prms,
+                              Random& rnd){
 /**
   The form the DISH steps call. It reads dish_decoherence_event_option, dish_decoherence_event_probability and dt of
   prms: the options 0 and 1 of the form above, and
   dish_decoherence_event_option : 2 - events without a memory: whatever its counter says, a state has an event in a
                                       step with the probability that dish_decoherence_event_probability selects, and
                                       at most one state of a trajectory has one
+                                  22 - a number kept per state: it is drawn from the exponential distribution of
+                                       mean 1, every step uses up dt/decoherence time of it, and a state with nothing
+                                       left has its event - one state of a trajectory in a step - and a new number
+                                       added to what the old one went below zero by
+  coherence_budget - MATRIX(nst, ntraj) - what is left of each state's number, read and written by the option 22 alone
 */
 
   if(prms.dish_decoherence_event_option==2){
     return decoherence_event_no_memory(coherence_interval, prms.dish_decoherence_event_probability, prms.dt, rnd);
+  }
+  else if(prms.dish_decoherence_event_option==22){
+    return decoherence_event_budget(coherence_budget, coherence_interval, prms.dt, rnd);
   }
 
   return decoherence_event(coherence_time, coherence_interval, prms.dish_decoherence_event_option, rnd);
@@ -179,11 +242,13 @@ vector<int> decoherence_event(MATRIX& coherence_time, MATRIX& coherence_interval
 
 }
 static vector<int> dish_core(dyn_variables& dyn_var, nHamiltonian& ham, CMATRIX& Coeff, vector<int>& act_states,
-                             MATRIX& coherence_time, vector<MATRIX>& decoherence_rates, dyn_control_params& prms, Random& rnd){
+                             MATRIX& coherence_time, MATRIX& coherence_budget, vector<MATRIX>& decoherence_rates, dyn_control_params& prms,
+                             Random& rnd){
 /**
-  The DISH step on the variable of one hopping basis: Coeff (nst x ntraj) the amplitudes, act_states the active states and
-  coherence_time (nst x ntraj) the coherence counters of that basis, decoherence_rates its rates - dish() hands the adiabatic
-  ones, dish_dia() the Lowdin diabatic ones. where_can_we_hop and accept_hops read the basis from prms.rep_sh
+  The DISH step on the variable of one hopping basis: Coeff (nst x ntraj) the amplitudes, act_states the active states,
+  coherence_time (nst x ntraj) the coherence counters and coherence_budget the numbers the event option 22 keeps of that basis,
+  decoherence_rates its rates - dish() hands the adiabatic ones, dish_dia() the Lowdin diabatic ones. where_can_we_hop and
+  accept_hops read the basis from prms.rep_sh
 */
 
 
@@ -220,7 +285,7 @@ static vector<int> dish_core(dyn_variables& dyn_var, nHamiltonian& ham, CMATRIX&
     /// If the decohered_states[traj] == -1, this means no basis states on the trajectory traj
     /// have experienced the decoherence event, othervise the variable will contain an index of 
     /// such state for each trajectory
-    vector<int> decohered_states( decoherence_event(coherence_time, coherence_interval, prms, rnd) );
+    vector<int> decohered_states( decoherence_event(coherence_time, coherence_budget, coherence_interval, prms, rnd) );
 
 //    cout<<"coherence_time = \n"; coherence_time.show_matrix();
 //    cout<<"Decohered states \n";
@@ -377,30 +442,35 @@ static vector<int> dish_core(dyn_variables& dyn_var, nHamiltonian& ham, CMATRIX&
 
 
 vector<int> dish(dyn_variables& dyn_var, nHamiltonian& ham, vector<MATRIX>& decoherence_rates, dyn_control_params& prms, Random& rnd){
-/** DISH in the adiabatic basis (rep_sh 1): the amplitudes ampl_adi, the lists act_states, the counters coherence_time */
-  return dish_core(dyn_var, ham, *dyn_var.ampl_adi, dyn_var.act_states, *dyn_var.coherence_time, decoherence_rates, prms, rnd);
+/** DISH in the adiabatic basis (rep_sh 1): the amplitudes ampl_adi, the lists act_states, the counters coherence_time
+    and the kept numbers coherence_budget */
+  return dish_core(dyn_var, ham, *dyn_var.ampl_adi, dyn_var.act_states, *dyn_var.coherence_time, *dyn_var.coherence_budget,
+                   decoherence_rates, prms, rnd);
 }
 
 vector<int> dish_dia(dyn_variables& dyn_var, nHamiltonian& ham, vector<MATRIX>& decoherence_rates, dyn_control_params& prms, Random& rnd){
 /**
   DISH in the diabatic basis (rep_sh 0): the same step on the Lowdin diabatic amplitudes d = Y c of each trajectory (the frame
   the diabatic hop machinery hops in, c itself for an identity metric), the diabatic lists act_states_dia, the counters
-  coherence_time_dia and the rates of the diabatic basis - the trajectories an event touched are written back through X,
-  the others keep their amplitudes bit for bit. Returns the new diabatic active states
+  coherence_time_dia, the kept numbers coherence_budget_dia and the rates of the diabatic basis - the trajectories an event
+  touched are written back through X, the others keep their amplitudes bit for bit. Returns the new diabatic active states
 */
   vector<CMATRIX> X;
   vector<int> lowdin;
   CMATRIX d(lowdin_ampl(*dyn_var.ampl_dia, ham, X, lowdin));
   CMATRIX before(d);
-  vector<int> res(dish_core(dyn_var, ham, d, dyn_var.act_states_dia, *dyn_var.coherence_time_dia, decoherence_rates, prms, rnd));
+  vector<int> res(dish_core(dyn_var, ham, d, dyn_var.act_states_dia, *dyn_var.coherence_time_dia, *dyn_var.coherence_budget_dia,
+                            decoherence_rates, prms, rnd));
   lowdin_ampl_back(*dyn_var.ampl_dia, d, before, X, lowdin);
   return res;
 }
 
-static void dish_rev2023_core(CMATRIX& Coeff, MATRIX& coherence_time, vector<MATRIX>& decoherence_rates, dyn_control_params& prms, Random& rnd){
+static void dish_rev2023_core(CMATRIX& Coeff, MATRIX& coherence_time, MATRIX& coherence_budget, vector<MATRIX>& decoherence_rates,
+                              dyn_control_params& prms, Random& rnd){
 /**
-  The DISH rev2023 step on the variable of one hopping basis: Coeff (nst x ntraj) the amplitudes and coherence_time (nst x ntraj) the
-  counters of that basis, decoherence_rates its rates - dish_rev2023() hands the adiabatic ones, dish_rev2023_dia() the Lowdin diabatic
+  The DISH rev2023 step on the variable of one hopping basis: Coeff (nst x ntraj) the amplitudes, coherence_time (nst x ntraj) the
+  counters and coherence_budget the numbers the event option 22 keeps of that basis, decoherence_rates its rates - dish_rev2023()
+  hands the adiabatic ones, dish_rev2023_dia() the Lowdin diabatic
 */
 
 
@@ -431,7 +501,7 @@ static void dish_rev2023_core(CMATRIX& Coeff, MATRIX& coherence_time, vector<MAT
   }
 
   // Determine the if any state may be subject to decoherence event
-  vector<int> decohered_states( decoherence_event(coherence_time, coherence_interval, prms, rnd) );
+  vector<int> decohered_states( decoherence_event(coherence_time, coherence_budget, coherence_interval, prms, rnd) );
 
 
   // Handle
@@ -464,18 +534,18 @@ static void dish_rev2023_core(CMATRIX& Coeff, MATRIX& coherence_time, vector<MAT
 
 
 void dish_rev2023(dyn_variables& dyn_var, nHamiltonian& ham, vector<MATRIX>& decoherence_rates, dyn_control_params& prms, Random& rnd){
-/** DISH rev2023 in the adiabatic basis (rep_sh 1): ampl_adi and coherence_time */
-  dish_rev2023_core(*dyn_var.ampl_adi, *dyn_var.coherence_time, decoherence_rates, prms, rnd);
+/** DISH rev2023 in the adiabatic basis (rep_sh 1): ampl_adi, coherence_time and coherence_budget */
+  dish_rev2023_core(*dyn_var.ampl_adi, *dyn_var.coherence_time, *dyn_var.coherence_budget, decoherence_rates, prms, rnd);
 }
 
 void dish_rev2023_dia(dyn_variables& dyn_var, nHamiltonian& ham, vector<MATRIX>& decoherence_rates, dyn_control_params& prms, Random& rnd){
-/** DISH rev2023 in the diabatic basis (rep_sh 0): the Lowdin diabatic amplitudes, the counters coherence_time_dia and the diabatic rates,
-    the touched trajectories written back through X */
+/** DISH rev2023 in the diabatic basis (rep_sh 0): the Lowdin diabatic amplitudes, the counters coherence_time_dia, the kept numbers
+    coherence_budget_dia and the diabatic rates, the touched trajectories written back through X */
   vector<CMATRIX> X;
   vector<int> lowdin;
   CMATRIX d(lowdin_ampl(*dyn_var.ampl_dia, ham, X, lowdin));
   CMATRIX before(d);
-  dish_rev2023_core(d, *dyn_var.coherence_time_dia, decoherence_rates, prms, rnd);
+  dish_rev2023_core(d, *dyn_var.coherence_time_dia, *dyn_var.coherence_budget_dia, decoherence_rates, prms, rnd);
   lowdin_ampl_back(*dyn_var.ampl_dia, d, before, X, lowdin);
 }
 
@@ -603,7 +673,8 @@ void dish_project_out_collapse(vector<int>& old_states, vector<int>& proposed_st
 
 
 static vector<int> dish_dm_core(dyn_variables& dyn_var, nHamiltonian& ham, vector<CMATRIX*>& dm, vector<int>& act_states,
-                                MATRIX& coherence_time, vector<MATRIX>& decoherence_rates, dyn_control_params& prms, Random& rnd){
+                                MATRIX& coherence_time, MATRIX& coherence_budget, vector<MATRIX>& decoherence_rates, dyn_control_params& prms,
+                                Random& rnd){
 /**
   The density form of dish_core: the density-matrix representations propagate the density alone, so the coherence
   intervals, the collapse probabilities, the collapses and the projections act on the per-trajectory densities dm of the
@@ -621,7 +692,7 @@ static vector<int> dish_dm_core(dyn_variables& dyn_var, nHamiltonian& ham, vecto
     vector<int> final_states(act_states);
     MATRIX coherence_interval(nst, ntraj);
     coherence_interval = coherence_intervals_dm(dm, decoherence_rates);
-    vector<int> decohered_states( decoherence_event(coherence_time, coherence_interval, prms, rnd) );
+    vector<int> decohered_states( decoherence_event(coherence_time, coherence_budget, coherence_interval, prms, rnd) );
     for(traj=0; traj < ntraj; traj++){
       int istate = decohered_states[traj];
       if(istate>-1){
@@ -676,7 +747,8 @@ static vector<int> dish_dm_core(dyn_variables& dyn_var, nHamiltonian& ham, vecto
 
 vector<int> dish_dm(dyn_variables& dyn_var, nHamiltonian& ham, vector<MATRIX>& decoherence_rates, dyn_control_params& prms, Random& rnd){
 /** The density form of DISH in the adiabatic basis (rep_sh 1) on dyn_var.dm_adi */
-  return dish_dm_core(dyn_var, ham, dyn_var.dm_adi, dyn_var.act_states, *dyn_var.coherence_time, decoherence_rates, prms, rnd);
+  return dish_dm_core(dyn_var, ham, dyn_var.dm_adi, dyn_var.act_states, *dyn_var.coherence_time, *dyn_var.coherence_budget,
+                      decoherence_rates, prms, rnd);
 }
 
 vector<int> dish_dia_dm(dyn_variables& dyn_var, nHamiltonian& ham, vector<MATRIX>& decoherence_rates, dyn_control_params& prms, Random& rnd){
@@ -687,13 +759,14 @@ vector<int> dish_dia_dm(dyn_variables& dyn_var, nHamiltonian& ham, vector<MATRIX
   vector<CMATRIX> before(rho);
   vector<CMATRIX*> ptrs(rho.size());
   for(std::size_t traj = 0; traj < rho.size(); traj++){ ptrs[traj] = &rho[traj]; }
-  vector<int> res(dish_dm_core(dyn_var, ham, ptrs, dyn_var.act_states_dia, *dyn_var.coherence_time_dia, decoherence_rates, prms, rnd));
+  vector<int> res(dish_dm_core(dyn_var, ham, ptrs, dyn_var.act_states_dia, *dyn_var.coherence_time_dia, *dyn_var.coherence_budget_dia,
+                               decoherence_rates, prms, rnd));
   lowdin_dm_back(dyn_var.dm_dia, rho, before, X, lowdin);
   return res;
 }
 
-static void dish_rev2023_dm_core(vector<CMATRIX*>& dm, MATRIX& coherence_time, vector<MATRIX>& decoherence_rates, dyn_control_params& prms,
-                                 Random& rnd){
+static void dish_rev2023_dm_core(vector<CMATRIX*>& dm, MATRIX& coherence_time, MATRIX& coherence_budget, vector<MATRIX>& decoherence_rates,
+                                 dyn_control_params& prms, Random& rnd){
 /**
   The density form of dish_rev2023_core on the per-trajectory densities dm of the hopping basis
 */
@@ -714,7 +787,7 @@ static void dish_rev2023_dm_core(vector<CMATRIX*>& dm, MATRIX& coherence_time, v
   else {
     coherence_interval = coherence_intervals_dm(dm, decoherence_rates);
   }
-  vector<int> decohered_states( decoherence_event(coherence_time, coherence_interval, prms, rnd) );
+  vector<int> decohered_states( decoherence_event(coherence_time, coherence_budget, coherence_interval, prms, rnd) );
   for(traj=0; traj < ntraj; traj++){
     int istate = decohered_states[traj];
     if(istate>-1){
@@ -729,7 +802,7 @@ static void dish_rev2023_dm_core(vector<CMATRIX*>& dm, MATRIX& coherence_time, v
 
 void dish_rev2023_dm(dyn_variables& dyn_var, nHamiltonian& ham, vector<MATRIX>& decoherence_rates, dyn_control_params& prms, Random& rnd){
 /** The density form of DISH rev2023 in the adiabatic basis (rep_sh 1) on dyn_var.dm_adi */
-  dish_rev2023_dm_core(dyn_var.dm_adi, *dyn_var.coherence_time, decoherence_rates, prms, rnd);
+  dish_rev2023_dm_core(dyn_var.dm_adi, *dyn_var.coherence_time, *dyn_var.coherence_budget, decoherence_rates, prms, rnd);
 }
 
 void dish_rev2023_dia_dm(dyn_variables& dyn_var, nHamiltonian& ham, vector<MATRIX>& decoherence_rates, dyn_control_params& prms, Random& rnd){
@@ -740,7 +813,7 @@ void dish_rev2023_dia_dm(dyn_variables& dyn_var, nHamiltonian& ham, vector<MATRI
   vector<CMATRIX> before(rho);
   vector<CMATRIX*> ptrs(rho.size());
   for(std::size_t traj = 0; traj < rho.size(); traj++){ ptrs[traj] = &rho[traj]; }
-  dish_rev2023_dm_core(ptrs, *dyn_var.coherence_time_dia, decoherence_rates, prms, rnd);
+  dish_rev2023_dm_core(ptrs, *dyn_var.coherence_time_dia, *dyn_var.coherence_budget_dia, decoherence_rates, prms, rnd);
   lowdin_dm_back(dyn_var.dm_dia, rho, before, X, lowdin);
 }
 

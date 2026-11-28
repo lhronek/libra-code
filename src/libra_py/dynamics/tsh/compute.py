@@ -890,6 +890,11 @@ def run_dynamics(dyn_var, _dyn_params, ham, compute_model, _model_params, rnd, i
                 - 2: events without a memory: whatever its counter says, a state has an event in a step with the
                     probability that dyn_params["dish_decoherence_event_probability"] selects, and at most one state
                     of a trajectory has one (probabilities that sum to more than 1 are scaled down together)
+                - 22: a number kept per state: it is drawn from the exponential distribution of mean 1 and every step
+                    uses up dt/decoherence time of it, also while the state waits. A state with nothing left of its
+                    number has its event - one state of a trajectory in a step - and its new number is added to what
+                    the old one went below zero by. A state's events come at the rate 1/decoherence time at any time
+                    step, as long as the states of a trajectory ask for less than one event a step
 
 
             * **dyn_params["dish_decoherence_event_probability"]** ( int ): The probability of a decoherence event of
