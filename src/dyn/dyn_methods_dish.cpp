@@ -15,6 +15,7 @@
 */
 
 #include "Surface_Hopping.h"
+#include <stdexcept>
 #include "Energy_and_Forces.h"
 #include "dyn_decoherence.h"
 #include "dyn_hop_acceptance.h"
@@ -71,6 +72,10 @@ vector<int> decoherence_event(MATRIX& coherence_time, MATRIX& coherence_interval
       double tau = 0.0;
       if(decoherence_event_option==0){  tau = coherence_interval.get(i, traj); }
       else if(decoherence_event_option==1){  tau = rnd.exponential(1.0/coherence_interval.get(i, traj)); }
+      else{
+        std::cout<<"Error in decoherence_event(): decoherence_event_option = "<<decoherence_event_option<<" has no branch here (implemented: 0, 1)\n";
+        std::cout << std::flush; throw std::runtime_error("libra C++ error - see the message printed above");
+      }
         
       if(coherence_time.get(i, traj) >= tau ) {     which_decohere.push_back(i);    }
     }
