@@ -727,14 +727,24 @@ class dyn_control_params{
            with the parameter lambda = 1/decoherence time. A state alone then has its event after about
            sqrt(pi * decoherence time * dt / 2) on average - sooner than the decoherence time and dependent on the time
            step, not the Poisson statistics the original DISH meant (the option 2 gives those) [ default ]
-      - 2: events without a memory: in every step a state has an event with the probability dt/decoherence time,
-           whatever its counter says, and at most one state of a trajectory has one (probabilities that sum to
-           more than 1 are scaled down together). The mean time between the events of a state is then its
-           decoherence time at any time step
+      - 2: events without a memory: whatever its counter says, a state has an event in a step with the probability
+           that dish_decoherence_event_probability selects, and at most one state of a trajectory has one
+           (probabilities that sum to more than 1 are scaled down together)
 
     Note: only matters if tsh_method == 5
   **/
   int dish_decoherence_event_option;
+
+  /**
+    The probability of a decoherence event of a state in one time step, read by the option 2 of
+    dish_decoherence_event_option.
+    Possible options:
+      - 0: dt/decoherence time - the mean time between the events of a state is its decoherence time, and the chance
+           of no event over a time T is that of a rate higher by about the factor 1 + dt/(2 decoherence time)
+      - 1: 1 - exp(-dt/decoherence time) - the chance of no event of a state over a time T is
+           exp(-T/decoherence time) at any time step [ default ]
+  **/
+  int dish_decoherence_event_probability;
 
 
   /**

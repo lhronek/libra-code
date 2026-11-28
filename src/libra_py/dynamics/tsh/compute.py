@@ -286,6 +286,9 @@ def _print_simulation_params(dyn_params, nadi, ntraj, init_params=None, model_pa
     if tshm == 5 and "dish_decoherence_event_option" in p:
         lines.append(row("dish_decoherence_event_option:",
                          p["dish_decoherence_event_option"]))
+        if int(p["dish_decoherence_event_option"]) == 2 and "dish_decoherence_event_probability" in p:
+            lines.append(row("dish_decoherence_event_probability:",
+                             p["dish_decoherence_event_probability"]))
     if int(p.get("use_boltz_factor", 0)):
         lines.append(row("use_boltz_factor:", p["use_boltz_factor"]))
     if float(p.get("reorg_energy", 0.0)) != 0.0:
@@ -884,10 +887,19 @@ def run_dynamics(dyn_var, _dyn_params, ham, compute_model, _model_params, rnd, i
                     about sqrt(pi * decoherence time * dt / 2) on average - sooner than the decoherence time and
                     dependent on the time step, not the Poisson statistics the original DISH meant (the option 2 gives
                     those) [ default ]
-                - 2: events without a memory: in every step a state has an event with the probability
-                    dt/decoherence time, whatever its counter says, and at most one state of a trajectory has
-                    one (probabilities that sum to more than 1 are scaled down together). The mean time
-                    between the events of a state is then its decoherence time at any time step
+                - 2: events without a memory: whatever its counter says, a state has an event in a step with the
+                    probability that dyn_params["dish_decoherence_event_probability"] selects, and at most one state
+                    of a trajectory has one (probabilities that sum to more than 1 are scaled down together)
+
+
+            * **dyn_params["dish_decoherence_event_probability"]** ( int ): The probability of a decoherence event of
+                a state in one time step, read by the option 2 of dyn_params["dish_decoherence_event_option"]
+
+                - 0: dt/decoherence time - the mean time between the events of a state is its decoherence time, and
+                    the chance of no event over a time T is that of a rate higher by about the factor
+                    1 + dt/(2 decoherence time)
+                - 1: 1 - exp(-dt/decoherence time) - the chance of no event of a state over a time T is
+                    exp(-T/decoherence time) at any time step [ default ]
 
 
             * **dyn_params["decoherence_times_type"]** ( int ): Type of dephasing times/rates calculation:
@@ -1451,6 +1463,7 @@ def run_dynamics(dyn_var, _dyn_params, ham, compute_model, _model_params, rnd, i
             "decoherence_algo": -1,
             "sdm_norm_tolerance": 0.0,
             "dish_decoherence_event_option": 1,
+            "dish_decoherence_event_probability": 1,
             "decoherence_times_type": -1,
             "reorg_energy":0.0,
             "decoherence_C_param": 1.0,

@@ -139,6 +139,7 @@ void export_dyn_control_params_objects(){
       .def_readwrite("decoherence_algo", &dyn_control_params::decoherence_algo)
       .def_readwrite("sdm_norm_tolerance", &dyn_control_params::sdm_norm_tolerance)
       .def_readwrite("dish_decoherence_event_option", &dyn_control_params::dish_decoherence_event_option)
+      .def_readwrite("dish_decoherence_event_probability", &dyn_control_params::dish_decoherence_event_probability)
       .def_readwrite("decoherence_times_type", &dyn_control_params::decoherence_times_type)
       .add_property("schwartz_decoherence_inv_alpha", make_getter(&dyn_control_params::schwartz_decoherence_inv_alpha, return_internal_reference<>()), &expt_set_schwartz_decoherence_inv_alpha)
       .add_property("schwartz_interaction_width", make_getter(&dyn_control_params::schwartz_interaction_width, return_internal_reference<>()), &expt_set_schwartz_interaction_width)
@@ -912,7 +913,7 @@ void export_dyn_methods_objects(){
   def("decoherence_event", expt_decoherence_event_v1);
 
   vector<int> (*expt_decoherence_event_v3)
-  (MATRIX& coherence_time, MATRIX& coherence_interval, int decoherence_event_option, double dt, Random& rnd) = &decoherence_event;
+  (MATRIX& coherence_time, MATRIX& coherence_interval, dyn_control_params& prms, Random& rnd) = &decoherence_event;
   def("decoherence_event", expt_decoherence_event_v3);
 
   vector<int> (*expt_decoherence_event_v2)

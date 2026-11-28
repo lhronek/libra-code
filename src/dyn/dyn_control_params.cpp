@@ -117,6 +117,7 @@ dyn_control_params::dyn_control_params(){
   decoherence_algo = -1; 
   sdm_norm_tolerance = 0.0;
   dish_decoherence_event_option = 1;
+  dish_decoherence_event_probability = 1;
   decoherence_times_type = -1;
   schwartz_decoherence_inv_alpha = NULL;
   schwartz_interaction_width = NULL;
@@ -246,6 +247,7 @@ dyn_control_params::dyn_control_params(const dyn_control_params& x){
   decoherence_algo = x.decoherence_algo; 
   sdm_norm_tolerance = x.sdm_norm_tolerance;
   dish_decoherence_event_option = x.dish_decoherence_event_option;
+  dish_decoherence_event_probability = x.dish_decoherence_event_probability;
   decoherence_times_type = x.decoherence_times_type;
   decoherence_C_param = x.decoherence_C_param;
   decoherence_eps_param = x.decoherence_eps_param;
@@ -416,6 +418,7 @@ void dyn_control_params::sanity_check(){
     {"use_kcrpmd", use_kcrpmd, {0, 1}},
     {"decoherence_algo", (int)decoherence_algo, {-1, 0, 1, 3, 4, 5, 6, 7, 8, 9}},
     {"dish_decoherence_event_option", dish_decoherence_event_option, {0, 1, 2}},
+    {"dish_decoherence_event_probability", dish_decoherence_event_probability, {0, 1}},
     {"decoherence_times_type", decoherence_times_type, {-1, 0, 1, 2, 3, 4, 5}},
     {"dephasing_informed", dephasing_informed, {0, 1}},
     {"instantaneous_decoherence_variant", instantaneous_decoherence_variant, {0, 1, 2, 3, 4}},
@@ -929,6 +932,7 @@ void dyn_control_params::set_parameters(bp::dict params){
     else if(key=="decoherence_algo"){ decoherence_algo = bp::extract<int>(params.values()[i]); }
     else if(key=="sdm_norm_tolerance"){ sdm_norm_tolerance = bp::extract<double>(params.values()[i]); }
     else if(key=="dish_decoherence_event_option"){ dish_decoherence_event_option = bp::extract<int>(params.values()[i]); }
+    else if(key=="dish_decoherence_event_probability"){ dish_decoherence_event_probability = bp::extract<int>(params.values()[i]); }
     else if(key=="decoherence_times_type"){ decoherence_times_type = bp::extract<int>(params.values()[i]); }
     else if(key=="schwartz_decoherence_inv_alpha"){ set_matrix_parameter(schwartz_decoherence_inv_alpha, bp::extract<MATRIX>(params.values()[i])); }
     else if(key=="schwartz_interaction_width"){ set_matrix_parameter(schwartz_interaction_width, bp::extract<MATRIX>(params.values()[i])); }
