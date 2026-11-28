@@ -723,10 +723,10 @@ class dyn_control_params{
     Selects the how to sample decoherence events in the DISH.
     Possible options:
       - 0: compare the coherence time counter with the decoherence time (simplified DISH) 
-      - 1: compare the coherence time counter with the time drawn from the exponential distribution
-           with the parameter lambda = 1/decoherence time - this distribution corresponds to 
-           the statistics of wait times between the Poisson-distributed events (decoherence)
-           This is what the original DISH meant to do [ default ]
+      - 1: compare the coherence time counter with a time drawn anew at every step from the exponential distribution
+           with the parameter lambda = 1/decoherence time. A state alone then has its event after about
+           sqrt(pi * decoherence time * dt / 2) on average - sooner than the decoherence time and dependent on the time
+           step, not the Poisson statistics the original DISH meant (the option 2 gives those) [ default ]
       - 2: events without a memory: in every step a state has an event with the probability dt/decoherence time,
            whatever its counter says, and at most one state of a trajectory has one (probabilities that sum to
            more than 1 are scaled down together). The mean time between the events of a state is then its

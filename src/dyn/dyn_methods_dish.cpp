@@ -40,10 +40,11 @@ vector<int> decoherence_event(MATRIX& coherence_time, MATRIX& coherence_interval
   coherence_time - MATRIX(nst, ntraj) - for each state is how long has that state resided in a coherence evolution
   coherence_interval - MATRIX(1, ntraj) - for each trajectory - what is the longest coherence time in the system
   decoherence_event_option : 0 - compare the coherence time counter with the decoherence time (simplified DISH)
-                             1 - compare the coherence time counter with the time drawn from the exponential distribution
-                                 with the parameter lambda = 1/decoherence time - this distribution corresponds to 
-                                 the statistics of wait times between the Poisson-distributed events (decoherence)
-                                 This is what the original DISH meant to do 
+                             1 - compare the coherence time counter with a time drawn anew at every step from the
+                                 exponential distribution with the parameter lambda = 1/decoherence time. A state alone
+                                 then has its event after about sqrt(pi * decoherence time * dt / 2) on average -
+                                 sooner than the decoherence time and dependent on the time step, not the Poisson
+                                 statistics the original DISH meant (the option 2 gives those)
   Return:
   For each trajectory:
   The selection of the states which will experience decoherence events (collapse or projection out)
