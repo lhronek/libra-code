@@ -87,6 +87,45 @@ def _times_from_std(dE_std, nstates):
             decoh_times.set(a, b, math.sqrt(12.0 / 5.0) / de if de > 0.0 else NO_DECOHERENCE_TIME)
     return decoh_times
 
+
+def _times_from_dephasing(Hvib, itimes, nsteps, dt, tmax, dephasing_left_max, dE_std):
+    """The decoherence-time matrix (a.u.) of every gap's own dephasing function D(t) = exp(-g(t)): 2 g(t) is the
+    variance of the phase that the centred gap accumulates over the time t, over the time origins of the windows
+    (the second cumulant), and the time is the integral of D from 0 to tmax. A state with itself and a pair whose
+    gap does not fluctuate get NO_DECOHERENCE_TIME, a pair whose D is above dephasing_left_max at tmax is refused."""
+    if dt is None or tmax is None or not dt > 0.0 or not tmax >= dt:
+        raise ValueError(F"method 1 needs the time step dt and an upper time tmax of a step at least: {dt}, {tmax}")
+    nlags = int(round(tmax / dt))
+    if nlags > nsteps - 1:
+        raise ValueError(F"the upper time of {nlags} steps runs past the window of {nsteps} steps")
+    nstates = Hvib[0][0].num_of_cols
+    g = np.zeros((nlags + 1, nstates, nstates))
+    for idata in range(0, len(Hvib)):
+        E = _diagonal_energies(Hvib[idata])
+        for it in itimes:
+            e = _window(E, it, nsteps, idata)
+            # the phase of every state's centred energy at the window's steps - a gap's phase is the difference of two
+            phase = np.cumsum(e - np.add.reduce(e, axis=0) / float(nsteps), axis=0) * dt
+            phase = np.concatenate([np.zeros((1, nstates)), phase])
+            for k in range(1, nlags + 1):
+                d = phase[k:] - phase[:-k]
+                m = d.T @ d / float(len(d))
+                v = np.diagonal(m)
+                g[k] += 0.5 * (v[:, None] + v[None, :] - 2.0 * m)
+    D = np.exp(-g / float(len(Hvib) * len(itimes)))
+    times = dt * (np.add.reduce(D, axis=0) - 0.5 * (D[0] + D[-1]))
+    pairs = [(a, b) for a in range(0, nstates) for b in range(0, nstates) if a != b and float(dE_std[a, b]) > 0.0]
+    left = [(float(D[-1, a, b]), a, b) for a, b in pairs if a < b and float(D[-1, a, b]) > dephasing_left_max]
+    if len(left) > 0:
+        worst = max(left)
+        raise ValueError(F"the dephasing function of {len(left)} pairs is above dephasing_left_max = "
+                         F"{dephasing_left_max} at tmax (the largest {worst[0]:.3g}, the pair {worst[1]}, {worst[2]})")
+    decoh_times = MATRIX(nstates, nstates)
+    for a in range(0, nstates):
+        for b in range(0, nstates):
+            decoh_times.set(a, b, float(times[a, b]) if (a, b) in pairs else NO_DECOHERENCE_TIME)
+    return decoh_times
+
 __all__ = ["decoherence_times2rates",
            "energy_gaps",
            "energy_gaps_ave",
@@ -277,7 +316,7 @@ def decoherence_times_ave_old(Hvib, itimes, nsteps, verbosity=0):
     return decoh_times, decoh_rates
 
 
-def decoherence_times_ave(Hvib, itimes, nsteps, verbosity=0):
+def decoherence_times_ave(Hvib, itimes, nsteps, verbosity=0, method=0, dt=None, tmax=None, dephasing_left_max=0.01):
     """
 
     Compute the matrix of decoherence times from the time-series data
@@ -300,6 +339,21 @@ def decoherence_times_ave(Hvib, itimes, nsteps, verbosity=0):
             the range that will be used to compute gap fluctuations
 
         nsteps ( int ): the length of the time-steps to consider in the calculations for each data set
+
+        method ( int ): how the time of a pair follows from its gap
+
+            - 0: sqrt(12/5) / the standard deviation of the gap - the size of the fluctuation alone, as for a
+              gap that keeps its value over that time [ default ]
+            - 1: the integral from 0 to ```tmax``` of the gap's dephasing function D(t) = exp(-g(t)), where
+              2 g(t) is the variance of the phase that the centred gap accumulates over the time t, taken over
+              the time origins of the windows (the second cumulant)
+
+        dt ( double ): the time step of the series, read by the method 1 alone [ units: a.u. ]
+
+        tmax ( double ): the upper time of the integral, read by the method 1 alone [ units: a.u. ]
+
+        dephasing_left_max ( double ): the largest D at ```tmax``` the method 1 accepts - a pair above it has
+            not decayed and is refused [ default: 0.01 ]
 
     Returns:
         tuple:  ( decoh_times, decoh_rates ), where
@@ -337,7 +391,12 @@ def decoherence_times_ave(Hvib, itimes, nsteps, verbosity=0):
                     yield row
     dE_ave, dE_std, dE_dw_bound, dE_up_bound = data_stat.stat_members(centred_rows)
 
-    decoh_times = _times_from_std(dE_std, nstates)
+    if method == 0:
+        decoh_times = _times_from_std(dE_std, nstates)
+    elif method == 1:
+        decoh_times = _times_from_dephasing(Hvib, itimes, nsteps, dt, tmax, dephasing_left_max, dE_std)
+    else:
+        raise ValueError(F"method = {method} has no branch here (implemented: 0, 1)")
     decoh_rates = decoherence_times2rates(decoh_times)
 
     if verbosity > 0:
