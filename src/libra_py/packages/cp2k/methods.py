@@ -37,7 +37,8 @@ elif sys.platform == "linux" or sys.platform == "linux2":
     from liblibra_core import *
 import util.libutil as comn
 from libra_py.params_check import refuse_unknown_keys, restrict, MODEL_CALL_KEYS
-from libra_py.packages.driver_forces import (ForceHandover, check_excitation_energies, fill_diagonal_forces, force_diagonals,
+from libra_py.packages.driver_forces import (CONTINUITY_LOST_POP_MAX, ForceHandover, check_adiabatic_departures,
+                                             check_excitation_energies, fill_diagonal_forces, force_diagonals,
                                              refreshed_rows)
 from libra_py.packages.cp2k.spin_flip import (read_tdwfn, check_restart_orbitals, spin_flip_amplitudes, s2_spin_flip, classify_spin,
                                               spin_flip_sd_basis, spin_flip_sd2ci, spin_flip_densities,
@@ -5834,11 +5835,12 @@ def fill_adiabatic_hamiltonians(obj, E, st_ci, s_ci=None):
         obj.overlap_adi = data_conv.nparray2CMATRIX(np.asarray(s_ci, dtype=np.float64)[:n, :n].astype(np.complex128))
 
 
-CP2K_COMPUTE_ADI_NBRA_KEYS = frozenset(("MO_prev", "_nbra_last_input", "act_state", "atom_labels", "ci_threshold",
-                                        "coordinates_prev", "data_prev", "is_first_time", "logfile_name",
-                                        "lowest_orbital", "nelec_act_space", "nstates", "overlap_filename",
-                                        "s_ci_inv_prev", "se_pop_adi", "time_overlap_filename", "timestep", "timestep_st",
-                                        "working_directory_prefix"))
+CP2K_COMPUTE_ADI_NBRA_KEYS = frozenset(("MO_prev", "_nbra_last_input", "act_state", "allow_edge_departures",
+                                        "atom_labels", "ci_threshold", "continuity_lost_pop_max", "coordinates_prev",
+                                        "data_prev", "is_first_time", "logfile_name", "lowest_orbital",
+                                        "nelec_act_space", "nstates", "overlap_filename", "s_ci_inv_prev",
+                                        "se_pop_adi", "state_reordering_min_overlap", "time_overlap_filename",
+                                        "timestep", "timestep_st", "working_directory_prefix"))
 def cp2k_compute_adi_nbra(q, params, full_id):
     """
     Compute adiabatic electronic properties and derivative couplings
@@ -5901,6 +5903,15 @@ def cp2k_compute_adi_nbra(q, params, full_id):
 
         working_directory_prefix : str, default="wd"
             Prefix for trajectory-specific working directories.
+        state_reordering_min_overlap : float, default=1/sqrt(2)
+            The continuity floor of the adiabatic states (0 - no check): a state of the previous step of which this
+            step's states carry less left the computed states. The active state among them refuses the step, the
+            inactive ones refuse above continuity_lost_pop_max, a departure that passes is a line of adi-record.txt
+            in the trajectory's working directory.
+        continuity_lost_pop_max : float, default=0.001
+            The population (se_pop_adi) the inactive states that left may carry for the step to pass with a WARNING.
+        allow_edge_departures : bool, default=False
+            True lets every departure through, recorded - use it only if you are aware of the implications.
 
         Internal state (updated in-place)
         --------------------------------
@@ -6125,6 +6136,8 @@ def cp2k_compute_adi_nbra(q, params, full_id):
     st_ci = s_ci_inv_prev @ st_ci @ s_ci_inv_curr
 
 
+
+    check_adiabatic_departures(st_ci[:nstates, :nstates], params, itraj, int(act_state), wd, "cp2k_compute_adi_nbra")
 
     # ================= Populate Hamiltonian =================
     # the midpoint excitation energies above the ground state (E_0 = 0) and the Lowdin-orthonormalized CI
@@ -6882,17 +6895,26 @@ def cp2k_compute_adi_impl(q, params, full_id):
                     direction and keeps them all - 0 keeps the weighted forces
                     [default 0.002 A]
                 state_reordering_min_overlap (float): the continuity floor of the
-                    manifold - a state of the previous step whose largest time
-                    overlap with this step's states lies below it is lost, the
-                    manifold changed its identity: the active state lost refuses
-                    the step, the inactive ones refuse above
-                    continuity_lost_pop_max [default 1/sqrt(2), step 3's floor]
+                    adiabatic states [default 1/sqrt(2), step 3's floor, 0 - no
+                    check]. In every branch a state of the previous step of which
+                    this step's states carry less - the square root of its row's
+                    summed squared time overlaps - left the computed states: the
+                    active state among them refuses the step, the inactive ones
+                    refuse above continuity_lost_pop_max, a departure that passes
+                    is a line of <wd>/adi-record.txt, and allow_edge_departures
+                    True lets every departure through - use it only if you are
+                    aware of the implications. With spin_flip 1 in addition a
+                    state whose largest time overlap with this step's states lies
+                    below the floor is lost, the manifold changed its identity:
+                    the active state lost refuses the step, the inactive ones
+                    refuse above continuity_lost_pop_max
                 continuity_lost_pop_max (float): the population (se_pop_adi) the
-                    lost inactive states may carry for the step to pass with a
-                    WARNING and a "continuity lost" line in spin-flip-record.txt -
-                    above it the step is refused, and so is every lost state when
-                    no populations were handed over [default 0: every lost state
-                    refuses]
+                    inactive states that left the computed states may carry for
+                    the step to pass with a WARNING, and with spin_flip 1 the
+                    lost ones with a "continuity lost" line in
+                    spin-flip-record.txt - above it the step is refused, and so
+                    is every such state when no populations were handed over
+                    [default 0.001]
                 carrier_reference (str): with spin_flip 1 and dia_basis
                     "fragment", required - "ground": the hole and the electron
                     of every excited root relative to the lowest one, which stays
@@ -6964,7 +6986,8 @@ def cp2k_compute_adi_impl(q, params, full_id):
                 act_state (dict itraj->int): synced by run_dynamics each step
                 se_pop_adi (dict itraj->list): the adiabatic populations of the step,
                     synced by run_dynamics each step like act_state - read by the
-                    continuity check of the spin-flip branch
+                    edge check of the adiabatic states and the continuity check of
+                    the spin-flip branch
                 force_refresh (dict itraj->int): set by the engine's call-back after a hop
                     (hop_force_refresh) - the call hands back the new state's force at the
                     same geometry and nothing else, see _cp2k_force_refresh
@@ -7445,7 +7468,7 @@ def cp2k_compute_adi_impl(q, params, full_id):
                 E_prev = np.asarray(params["E_adi_last"][itraj], dtype=float)
                 pops = params.get("se_pop_adi", {}).get(itraj)
                 lost_pop = None if pops is None else float(sum(float(pops[j]) for j in lost))
-                pop_max = float(params.get("continuity_lost_pop_max", 0.0))
+                pop_max = float(params.get("continuity_lost_pop_max", CONTINUITY_LOST_POP_MAX))
                 what = (F"{wd} step {params.get('timestep', '?')}: the state {k} of the previous step "
                         F"({E_prev[k] * units.au2ev:.4f} eV) continues into no state of this step - its largest time "
                         F"overlap |<{k}|{int(partner[k])}>| = {continuity[k]:.3f} (state {int(partner[k])} at "
@@ -7687,6 +7710,9 @@ def cp2k_compute_adi_impl(q, params, full_id):
                                orthonormalize=sd_orthon, kernel=sd_kernel,
                                cache=sd_cache, sd_states_prev=sd_prev_sorted)
         params["sd_prev"][itraj] = sd_sorted
+
+    check_adiabatic_departures(np.asarray(st_ci)[:nstates, :nstates], params, itraj, act_state, wd,
+                               "cp2k_compute_adi_impl")
 
     # ---------------- build the returned object ----------------
     # the energies AT the geometry: the hop acceptance, the momentum rescaling and the saved total energy read

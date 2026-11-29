@@ -37,7 +37,8 @@ from libra_py import regexlib as rgl
 import libra_py.citools.ci as ci
 from libra_py import data_conv
 import libra_py.packages.cp2k.methods as CP2K_methods
-from libra_py.packages.driver_forces import check_excitation_energies, fill_diagonal_forces, force_diagonals, refreshed_rows
+from libra_py.packages.driver_forces import (check_adiabatic_departures, check_excitation_energies,
+                                             fill_diagonal_forces, force_diagonals, refreshed_rows)
 import libra_py.orthogonalizations as ortho
 
 # import numpy as np
@@ -2977,14 +2978,16 @@ def _dftb_force_refresh(params, itraj, coordinates, nat, ndof, dftb_params, prms
     return refreshed_rows(params, itraj, nat, force_of)
 
 
-DFTB_COMPUTE_ADI_KEYS = frozenset(("MO_prev", "_soi_excluded_by_couplings", "act_state",
+DFTB_COMPUTE_ADI_KEYS = frozenset(("MO_prev", "_soi_excluded_by_couplings", "act_state", "allow_edge_departures",
                                    "allow_negative_excitation_energy", "atom_labels", "ci_threshold",
-                                   "coordinates_prev", "data_prev", "dftb_exe", "dftb_run_params", "dia_basis",
-                                   "dia_basis_hvib", "dia_basis_max_drop", "energy_zero", "force_refresh",
-                                   "force_rows", "force_source", "is_first_time", "num_occ_alpha", "num_occ_beta",
-                                   "num_occ_states", "num_unocc_alpha", "num_unocc_beta", "num_unocc_states",
-                                   "odin_exe", "odin_max_ang_mom", "orbital_space", "read_forces", "s_ci_inv_prev",
-                                   "sd_capture_max_drop", "se_pop_adi", "timestep", "working_directory_prefix"))
+                                   "continuity_lost_pop_max", "coordinates_prev", "data_prev", "dftb_exe",
+                                   "dftb_run_params", "dia_basis", "dia_basis_hvib", "dia_basis_max_drop",
+                                   "energy_zero", "force_refresh", "force_rows", "force_source", "is_first_time",
+                                   "num_occ_alpha", "num_occ_beta", "num_occ_states", "num_unocc_alpha",
+                                   "num_unocc_beta", "num_unocc_states", "odin_exe", "odin_max_ang_mom",
+                                   "orbital_space", "read_forces", "s_ci_inv_prev", "sd_capture_max_drop",
+                                   "se_pop_adi", "state_reordering_min_overlap", "timestep",
+                                   "working_directory_prefix"))
 def dftb_compute_adi(q, params, full_id):
     """
     Compute adiabatic electronic properties and derivative couplings for one trajectory
@@ -3044,6 +3047,15 @@ def dftb_compute_adi(q, params, full_id):
             Path to ODIN executable.
         working_directory_prefix : str, default="wd"
             Prefix for trajectory-specific directories.
+        state_reordering_min_overlap : float, default=1/sqrt(2)
+            The continuity floor of the adiabatic states (0 - no check): a state of the previous step of which this
+            step's states carry less left the computed states. The active state among them refuses the step, the
+            inactive ones refuse above continuity_lost_pop_max, a departure that passes is a line of adi-record.txt
+            in the trajectory's working directory.
+        continuity_lost_pop_max : float, default=0.001
+            The population (se_pop_adi) the inactive states that left may carry for the step to pass with a WARNING.
+        allow_edge_departures : bool, default=False
+            True lets every departure through, recorded - use it only if you are aware of the implications.
         allow_negative_excitation_energy : int, default=0
             An excitation energy at or below zero is refused (the reference breaks down at that geometry), 1 warns
             at every such step and hands the energies over as they are.
@@ -3412,6 +3424,7 @@ def dftb_compute_adi(q, params, full_id):
 
     s_ci = s_ci_inv_curr @ s_ci @ s_ci_inv_curr
     st_ci = s_ci_inv_prev @ st_ci @ s_ci_inv_curr
+    check_adiabatic_departures(st_ci[:nstates, :nstates], params, itraj, int(act_state), wd, "dftb_compute_adi")
 
     # chain a smooth state gauge on the emitted data: raw Davidson signs are
     # step-arbitrary, and the in-place amps flips propagate into the cached

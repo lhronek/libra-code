@@ -32,7 +32,8 @@ from libra_py.packages.cp2k import methods as cp2k
 from libra_py import data_conv
 from libra_py import units
 from libra_py.params_check import refuse_unknown_keys, MODEL_CALL_KEYS
-from libra_py.packages.driver_forces import fill_diagonal_forces, force_diagonals, refreshed_rows
+from libra_py.packages.driver_forces import (check_adiabatic_departures, fill_diagonal_forces, force_diagonals,
+                                             refreshed_rows)
 from libra_py.packages.driver_fragments import carrier_operators_from_densities, single_excitation_rows, single_excitation_manifold, double_excitation_manifold
 
 class tmp:
@@ -51,14 +52,14 @@ def _pyscf_force_refresh(params, itraj, nat):
 
 
 PYSCF_COMPUTE_ADI_KEYS = frozenset(("act_state", "allow_edge_departures", "atom_labels", "basis", "charge",
-                                    "coords_prev", "dia_basis",
+                                    "continuity_lost_pop_max", "coords_prev", "dia_basis",
                                     "dia_state", "diabatic_state_reordering_alpha",
                                     "diabatic_state_reordering_min_overlap", "diabatization_scheme",
                                     "do_diabatic_state_reordering", "force_refresh", "force_rows", "force_source",
                                     "fragment_atom_lists", "is_first_time", "localized_carrier",
                                     "localized_excitations", "method", "nelecas", "norbcas", "nstates",
-                                    "occupancy_tolerance", "pod2gs_kept_block", "pyscf_obj", "se_pop_adi", "timestep",
-                                    "working_directory_prefix"))
+                                    "occupancy_tolerance", "pod2gs_kept_block", "pyscf_obj", "se_pop_adi",
+                                    "state_reordering_min_overlap", "timestep", "working_directory_prefix"))
 def pyscf_compute_adi(q, params, full_id):
     """
     The PySCF model function of generic_recipe: the SA-CASSCF (or CISD) states of every trajectory's geometry, their
@@ -92,6 +93,12 @@ def pyscf_compute_adi(q, params, full_id):
             state to dia-state.npz there. The hand-over is the square basis_transform U[dia, adi], the identity
             ovlp_dia and dia_groups, as the CP2K driver's.
         working_directory_prefix (str): the records' folder stem [default "wd"]
+        state_reordering_min_overlap (float): the continuity floor of the adiabatic states [default 1/sqrt(2), 0 - no
+            check] - a state of the previous step of which this step's states carry less left the computed states:
+            the active state among them refuses the step, the inactive ones refuse above continuity_lost_pop_max
+            [default 0.001] of the population (se_pop_adi), a departure that passes is a line of
+            <working_directory_prefix>_itraj{i}/adi-record.txt, and allow_edge_departures True lets every departure
+            through - use it only if you are aware of the implications.
         force_source (str): "all_states" [default] - every root's gradient handed over as its state's force row.
             "active_state" - the active root's gradient alone (params["act_state"]), the other rows NaN (the engine's
             sentinel of a row not handed over), and the engine's call-back after a hop or a relabel (hop_force_refresh
@@ -195,6 +202,8 @@ def pyscf_compute_adi(q, params, full_id):
 
     # ================= Compute overlaps =================
     st_ci = pyscf_obj.time_overlap_matrix(nstates)
+    wd = F"{params.get('working_directory_prefix', 'wd')}_itraj{itraj}"
+    check_adiabatic_departures(st_ci, params, itraj, int(act_state), wd, "pyscf_compute_adi")
 
     # ================= Build object =================
     obj = tmp()
@@ -215,7 +224,6 @@ def pyscf_compute_adi(q, params, full_id):
         # relative to the ground state over the states themselves, the single excitations localized (the doubles and
         # the ground state energy eigenstates of the complement), followed and aligned against the previous step, the
         # state of the following persisted per trajectory - the CP2K driver's hand-over
-        wd = F"{params.get('working_directory_prefix', 'wd')}_itraj{itraj}"
         os.makedirs(wd, exist_ok=True)
         gamma_a, gamma_b = pyscf_obj.transition_densities(nstates)
         P = pyscf_obj.fragment_operators(frag["scheme"], frag["atoms"], frag["kept_block"])

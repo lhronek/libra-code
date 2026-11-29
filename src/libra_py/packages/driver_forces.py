@@ -1,10 +1,15 @@
 """The force rows a driver hands to the engine: the diagonal force terms -dE_i/dx per degree of freedom and state
 (d1ham_adi), the rows of the states a driver does not compute NaN (the sentinel the engine's checks read - a zero
-force is a force), the hand-over of the engine's call-back after a change of the active state (hop_force_refresh)
-and the check of the excitation energies, shared by the CP2K and DFTB+ drivers."""
+force is a force), the hand-over of the engine's call-back after a change of the active state (hop_force_refresh),
+the check of the excitation energies and the edge check of the adiabatic states at the hand-over of the time overlap,
+shared by the on-the-fly drivers."""
+import os
 import numpy as np
 from liblibra_core import CMATRIX, CMATRIXList
 from libra_py import data_conv, units
+
+# the default of continuity_lost_pop_max: the population the states that left the computed states may carry
+CONTINUITY_LOST_POP_MAX = 0.001
 
 
 def check_excitation_energies(omegas, where, allow=0):
@@ -26,6 +31,76 @@ def check_excitation_energies(omegas, where, allow=0):
             print(F"WARNING: {text} (allow_negative_excitation_energy 1 - the energies are handed over as they are)")
             return
         raise RuntimeError(text)
+
+
+def carried_by_states(st):
+    """What the states of a step carry of every state of the previous step: sqrt(sum_j |st[k, j]|^2) of the time
+    overlap st[k, j] = <state k of the previous step|state j of this step> - 1 for a state that stays among them."""
+    return np.sqrt(np.sum(np.abs(np.asarray(st)) ** 2, axis=1))
+
+
+def check_adiabatic_departures(st, params, itraj, act_state, wd, who):
+    """The edge check of the adiabatic states on the time overlap a driver hands to the engine. A state of the
+    previous step of which this step's states carry less than params['state_reordering_min_overlap'] (1/sqrt(2), step
+    3's floor [default], 0 - no check) left the computed states: the engine's tracking has no state to continue it
+    into, and from this step on its label names another state. The step is refused when the active state is among
+    them, when they carry more than params['continuity_lost_pop_max'] (0.001 [default]) of the population the engine
+    hands over (se_pop_adi), and when no populations were handed over. params['allow_edge_departures'] True (False
+    [default]) lets every departure through. A departure that passes is a WARNING naming the driver (who) and a line
+    of <wd>/adi-record.txt: the step, the states, what this step's states carry of them, their population, the active
+    state and the key that let the step pass. Returns the states that left."""
+    from libra_py.workflows.nbra import step3
+    floor = float(params.get("state_reordering_min_overlap", step3.CONTINUITY_FLOOR))
+    pop_max = float(params.get("continuity_lost_pop_max", CONTINUITY_LOST_POP_MAX))
+    allow = params.get("allow_edge_departures", False)
+    if not 0.0 <= floor <= 1.0:
+        raise ValueError(F"state_reordering_min_overlap = {floor!r} is not a share of a state - 0 (no check) to 1")
+    if not 0.0 <= pop_max <= 1.0:
+        raise ValueError(F"continuity_lost_pop_max = {pop_max!r} is not a population - 0 to 1")
+    if allow not in (False, True):
+        raise ValueError(F"allow_edge_departures = {allow!r} is not a listed option - False (an adiabatic state that "
+                         F"leaves the computed states refuses the step by the active state and the population) and "
+                         F"True (recorded, the run goes on) are supported")
+    carried = carried_by_states(st)
+    left = [int(k) for k in np.nonzero(carried < floor)[0]]
+    if not left:
+        return left
+    step = params.get("timestep", "?")
+    names = ", ".join(str(k) for k in left)
+    shares = ", ".join(F"{carried[k]:.3f} of state {k}" for k in left)
+    what = (F"{wd} step {step}: the state{'s' if len(left) > 1 else ''} {names} of the previous step left the "
+            F"computed states - this step's {np.asarray(st).shape[1]} states carry {shares}, below "
+            F"state_reordering_min_overlap {floor:.4g}")
+    advice = ("allow_edge_departures True records the departure in adi-record.txt and lets the run go on - use it "
+              "only if you are aware of the implications")
+    pops = params.get("se_pop_adi", {}).get(itraj)
+    pop = None if pops is None else float(sum(float(pops[k]) for k in left))
+    pop_text = "not handed over" if pop is None else F"{pop:.4f}" if pop == 0.0 or pop >= 5e-5 else F"{pop:.1e}"
+    if allow:
+        passed_by = "allow_edge_departures"
+    elif act_state in left:
+        raise ValueError(F"{what} - the active state {act_state} is among them, from this step on its energy and "
+                         F"force would be another state's. {advice}")
+    elif pop is None:
+        raise ValueError(F"{what} - no populations were handed over (se_pop_adi), so every state that leaves "
+                         F"refuses the step. {advice}")
+    elif pop > pop_max:
+        raise ValueError(F"{what} - they carry the population {pop_text}, above continuity_lost_pop_max {pop_max:g}. "
+                         F"{advice}")
+    else:
+        passed_by = "continuity_lost_pop_max"
+    print(F"WARNING {who}: {what} - the active state is {act_state}, their population {pop_text}, the step passes by "
+          F"{passed_by} (adi-record.txt)", flush=True)
+    os.makedirs(wd, exist_ok=True)
+    record = F"{wd}/adi-record.txt"
+    header = not os.path.exists(record)
+    with open(record, "a") as rf:
+        if header:
+            rf.write("# step left carried population active_state passed_by - the states of the previous step that "
+                     "left the computed states and what this step's states carry of them\n")
+        rf.write(F"{step} {left} {[round(float(carried[k]), 4) for k in left]} "
+                 F"{'None' if pop is None else format(pop, '.6g')} {act_state} {passed_by}\n")
+    return left
 
 
 class ForceHandover:

@@ -32,6 +32,7 @@ from libra_py import regexlib as rgl
 from libra_py import data_conv
 
 import libra_py.packages.cp2k.methods as CP2K_methods
+from libra_py.packages.driver_forces import check_adiabatic_departures
 import libra_py.workflows.nbra.step3 as step3
 
 import libra_py.citools.slatdet as sd
@@ -542,10 +543,11 @@ def read_mopac_orbital_info(params_):
 
 
 
-MOPAC_COMPUTE_ADI_KEYS = frozenset(("MO_prev", "act_state", "atom_labels", "data_prev", "do_Lowdin", "energy_zero",
-                                    "exe", "is_first_time", "mopac_input_prefix", "mopac_output_prefix",
-                                    "mopac_run_params", "nelec_act_space", "nstates", "orbital_space",
-                                    "s_ci_inv_prev", "se_pop_adi", "timestep", "working_directory_prefix"))
+MOPAC_COMPUTE_ADI_KEYS = frozenset(("MO_prev", "act_state", "allow_edge_departures", "atom_labels",
+                                    "continuity_lost_pop_max", "data_prev", "do_Lowdin", "energy_zero", "exe",
+                                    "is_first_time", "mopac_input_prefix", "mopac_output_prefix", "mopac_run_params",
+                                    "nelec_act_space", "nstates", "orbital_space", "s_ci_inv_prev", "se_pop_adi",
+                                    "state_reordering_min_overlap", "timestep", "working_directory_prefix"))
 def mopac_compute_adi(q, params, full_id):
     """
     Compute adiabatic-state energies, overlaps, time-overlaps, and vibronic
@@ -607,6 +609,28 @@ def mopac_compute_adi(q, params, full_id):
             directories.
 
             Default: "wd"
+
+        state_reordering_min_overlap : float
+            The continuity floor of the adiabatic states (0 - no check). A
+            state of the previous step of which this step's states carry less
+            left the computed states: the active state among them refuses the
+            step, the inactive ones refuse above ``continuity_lost_pop_max``,
+            a departure that passes is a line of ``adi-record.txt`` in the
+            trajectory's working directory.
+
+            Default: 1/sqrt(2)
+
+        continuity_lost_pop_max : float
+            The population (``se_pop_adi``) the inactive states that left may
+            carry for the step to pass with a WARNING.
+
+            Default: 0.001
+
+        allow_edge_departures : bool
+            True lets every departure through, recorded - use it only if you
+            are aware of the implications.
+
+            Default: False
 
         mopac_input_prefix : str
             Prefix used for generated MOPAC input files.
@@ -880,6 +904,7 @@ def mopac_compute_adi(q, params, full_id):
         s_ci = s_ci_inv_curr @ s_ci @ s_ci_inv_curr
         st_ci = s_ci_inv_prev @ st_ci @ s_ci_inv_curr
 
+    check_adiabatic_departures(st_ci[:nstates, :nstates], params, itraj, int(act_state), wd, "mopac_compute_adi")
 
     #=============== Now, populate the allocated matrices ======================
     for istate in range(nstates):
