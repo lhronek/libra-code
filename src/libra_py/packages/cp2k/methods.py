@@ -37,9 +37,9 @@ elif sys.platform == "linux" or sys.platform == "linux2":
     from liblibra_core import *
 import util.libutil as comn
 from libra_py.params_check import refuse_unknown_keys, restrict, MODEL_CALL_KEYS
-from libra_py.packages.driver_forces import (CONTINUITY_LOST_POP_MAX, ForceHandover, check_adiabatic_departures,
-                                             check_excitation_energies, fill_diagonal_forces, force_diagonals,
-                                             refreshed_rows)
+from libra_py.packages.driver_forces import (CONTINUITY_LOST_POP_MAX, ForceHandover, carried_by_states,
+                                             check_adiabatic_departures, check_excitation_energies,
+                                             fill_diagonal_forces, force_diagonals, refreshed_rows)
 from libra_py.packages.cp2k.spin_flip import (read_tdwfn, check_restart_orbitals, spin_flip_amplitudes, s2_spin_flip, classify_spin,
                                               spin_flip_sd_basis, spin_flip_sd2ci, spin_flip_densities,
                                               spin_flip_carrier_operators, spin_flip_carrier_operators_high_spin,
@@ -6907,7 +6907,10 @@ def cp2k_compute_adi_impl(q, params, full_id):
                     state whose largest time overlap with this step's states lies
                     below the floor is lost, the manifold changed its identity:
                     the active state lost refuses the step, the inactive ones
-                    refuse above continuity_lost_pop_max
+                    refuse above continuity_lost_pop_max - under
+                    allow_edge_departures True a state that left the computed
+                    states is not among the lost ones, a state that splits among
+                    this step's states still is
                 continuity_lost_pop_max (float): the population (se_pop_adi) the
                     inactive states that left the computed states may carry for
                     the step to pass with a WARNING, and with spin_flip 1 the
@@ -7462,6 +7465,9 @@ def cp2k_compute_adi_impl(q, params, full_id):
             for p in sorted(set(int(x) for x in partner)):
                 claimants = sorted((k for k in range(nstates) if int(partner[k]) == p), key=lambda k: continuity[k])
                 lost += [k for k in claimants[:-1] if k not in lost]        # two states on one partner: the weaker has none
+            if params.get("allow_edge_departures", False) is True:
+                # a state that left the computed states passes here - the check at the hand-over records it
+                lost = [k for k in lost if carried_by_states(st_ci)[k] >= floor]
             if lost:
                 lost = sorted(lost)
                 k = min(lost, key=lambda j: continuity[j])
