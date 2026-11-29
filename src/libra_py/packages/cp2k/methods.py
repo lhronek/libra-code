@@ -6710,6 +6710,49 @@ def _carried(params, key, itraj, current, is_first_time):
     return store[itraj]
 
 
+def charged_sd_basis(homo_w, num_occ_states, num_unocc_states, norb_w, charge):
+    """
+    The frozen-orbital determinants of the ionized closed-shell reference over the orbital window, step 3's
+    sd_charge basis (step3.koopmans_sd_basis): charge 1 removes one beta electron from each of the num_occ_states
+    highest occupied orbitals (the hole basis), charge -1 adds one alpha electron to each of the num_unocc_states
+    lowest virtual ones (the electron basis). No ground state is among them.
+
+    Returns:
+        sd_unique (list): one [[orbital, orbital], spin] descriptor per determinant, window-relative from 1
+        sd_states (list): the determinants in the signed spin-orbital notation of make_sd_basis
+    """
+    from libra_py.workflows.nbra import step3
+    count, held, kw = ((num_occ_states, homo_w, "num_occ_states") if charge == 1 else
+                       (num_unocc_states, norb_w - homo_w, "num_unocc_states"))
+    if not 1 <= homo_w <= norb_w:
+        raise ValueError(F"sd_charge {charge:+d}: the HOMO is orbital {homo_w} of the window's {norb_w} - the "
+                         "window must hold it")
+    if not 1 <= count <= held:
+        raise ValueError(F"sd_charge {charge:+d}: {kw}={count} but the orbital window holds {held} "
+                         F"{'occupied' if charge == 1 else 'virtual'} orbitals (window-relative HOMO={homo_w}, "
+                         F"window size {norb_w}) - change {kw} or the window")
+    reference = [spin * orbital for orbital in range(1, homo_w + 1) for spin in (1, -1)]
+    sd_unique, sd_states = step3.koopmans_sd_basis(reference, charge, norb_w)
+    first = homo_w - count + 1 if charge == 1 else homo_w + 1
+    keep = [k for k, (pair, _) in enumerate(sd_unique) if first <= pair[0] < first + count]
+    return [sd_unique[k] for k in keep], [sd_states[k] for k in keep]
+
+
+def charged_sd_energies(E_gs, eps, sd_unique, lowest_orbital, charge):
+    """
+    The energies of charged_sd_basis's determinants with frozen orbitals: the reference's energy minus the orbital
+    energy of the electron taken (charge 1), plus that of the electron added (charge -1).
+
+    Args:
+        E_gs (float): the reference's energy
+        eps (array): the orbital energies of the stored orbitals, from orbital 1
+        sd_unique (list): the descriptors of charged_sd_basis, window-relative from 1
+        lowest_orbital (int): the window's lowest orbital, from 1
+        charge (int): 1 or -1
+    """
+    return np.array([E_gs - charge * eps[orbital + lowest_orbital - 2] for (orbital, _), _ in sd_unique])
+
+
 def cp2k_compute_adi_impl(q, params, full_id):
     """
     Compute adiabatic properties for one trajectory at one time step, on the fly.
@@ -6722,6 +6765,16 @@ def cp2k_compute_adi_impl(q, params, full_id):
                 atom_labels (list of str), input_template (str), cp2k_exe (str),
                 nstates (int): TOTAL number of states incl. ground state
                 lowest_orbital, highest_orbital (int): MO window (1-based, absolute)
+                sd_charge (int): the charge of the SD basis, step 3's key - 0 [default]
+                    the reference and its single excitations, 1 the hole determinants
+                    (one beta electron removed from each of the num_occ_states highest
+                    occupied orbitals), -1 the electron determinants (one alpha electron
+                    added to each of the num_unocc_states lowest virtuals) - with
+                    time_dependent False and a closed-shell reference alone - nstates is
+                    their number, their energies E_gs - / + the orbital's energy, the GS
+                    forces on every state, localized_carrier "hole" / "electron" - each
+                    determinant holds every occupied orbital of the window (step 3's hold
+                    the active ones alone, the same when lowest_orbital is the first of them)
                 num_occ_states, num_unocc_states (int): SD basis window around HOMO
                                                 (backend A - must cover the CI configs)
             Optional:
@@ -7108,6 +7161,23 @@ def cp2k_compute_adi_impl(q, params, full_id):
     if dia_basis not in ("none", "sd", "fragment"):
         raise ValueError(F"dia_basis must be 'none', 'sd' or 'fragment', got {dia_basis!r}")
     frag = fragment_options(params) if dia_basis == "fragment" else None
+    sd_charge = int(params.get("sd_charge", 0))
+    if sd_charge not in (0, 1, -1):
+        raise ValueError(F"sd_charge = {sd_charge} has no branch here (implemented: 0 the reference and its single "
+                         "excitations, 1 the hole determinants, -1 the electron determinants)")
+    if sd_charge != 0:
+        if params.get("time_dependent", True) or params.get("spin_flip", 0):
+            raise ValueError(F"sd_charge {sd_charge:+d} is the frozen-orbital determinant basis of the ionized "
+                             "reference - it requires time_dependent=False without spin_flip")
+        own_carrier = "hole" if sd_charge == 1 else "electron"
+        if frag is not None and frag["kind"] != own_carrier:
+            raise ValueError(F"localized_carrier {frag['kind']!r} does not fit sd_charge {sd_charge:+d} - its SD "
+                             F"basis holds {own_carrier} determinants alone")
+        count_key = "num_occ" if sd_charge == 1 else "num_unocc"
+        count = int(params.get(F"{count_key}_alpha", params[F"{count_key}_states"]))
+        if nstates != count:
+            raise ValueError(F"sd_charge {sd_charge:+d} requires nstates = {count_key}_states = {count}, the number "
+                             F"of its determinants - got {nstates}")
     if frag is not None and frag["excitations"] == "doubles":
         raise ValueError("localized_excitations 'doubles' localizes double excitations - the CP2K driver's TDDFPT and spin-flip "
                          "roots are single excitations of their reference, the PySCF driver's CASSCF states hold doubles")
@@ -7377,12 +7447,17 @@ def cp2k_compute_adi_impl(q, params, full_id):
         sd_cache = params.setdefault("s_ihalf_prev", {}).setdefault(itraj, {})
 
     time_dependent = params.get("time_dependent", True)
+    if sd_charge != 0 and isUKS:
+        raise ValueError(F"sd_charge {sd_charge:+d} needs a closed-shell reference - the wfn file holds two spin "
+                         "channels")
     if "sd_basis" not in params and not spin_flip:
         # per-spin excitation counts follow the step3 SD vocabulary: the alpha
         # window defaults to num_occ_states/num_unocc_states, beta to alpha
         noa = int(params.get("num_occ_alpha", params["num_occ_states"]))
         nua = int(params.get("num_unocc_alpha", params["num_unocc_states"]))
-        if isUKS:
+        if sd_charge != 0:
+            params["sd_basis"] = charged_sd_basis(homos[0] - LO + 1, noa, nua, HI - LO + 1, sd_charge)
+        elif isUKS:
             params["sd_basis"] = make_sd_basis(
                 homos[0] - LO + 1, noa, nua, HI - LO + 1,
                 homo_beta_w=homos[1] - LO + 1,
@@ -7690,15 +7765,19 @@ def cp2k_compute_adi_impl(q, params, full_id):
         # States = the fixed single-particle SD basis (GS first) - energies =
         # E_gs + orbital-energy gaps - forces = GS forces for every state
         # (classical-path picture, like the libra-template KS/SD workflows).
-        if nstates != 1 + len(sd_unique):
+        # sd_charge 1 / -1: the hole / electron determinants alone, no GS among them
+        if sd_charge == 0 and nstates != 1 + len(sd_unique):
             raise ValueError(f"time_dependent=False requires nstates = "
                              f"1 + num_occ_states*num_unocc_states = {1 + len(sd_unique)}, "
                              f"got {nstates}")
         eps_ch = [mo_curr["E"]] + ([mo_curr["E_b"]] if isUKS else [])
         E_gs = res["E_gs"]
-        E_states = np.array([E_gs] + [E_gs + eps[v + LO - 2] - eps[o + LO - 2]
-                                      for (o, v), spin in sd_unique
-                                      for eps in [eps_ch[0 if spin == "alp" else 1]]])
+        if sd_charge != 0:
+            E_states = charged_sd_energies(E_gs, eps_ch[0], sd_unique, LO, sd_charge)
+        else:
+            E_states = np.array([E_gs] + [E_gs + eps[v + LO - 2] - eps[o + LO - 2]
+                                          for (o, v), spin in sd_unique
+                                          for eps in [eps_ch[0 if spin == "alp" else 1]]])
         if params.get("sd_state_ordering", "energy") == "energy":
             order = np.argsort(E_states)
         else:
@@ -7729,11 +7808,12 @@ def cp2k_compute_adi_impl(q, params, full_id):
         # the SD basis is declared as the DIABATIC basis: U[dia, adi] =
         # <SD_i|state_j> - the sd2ci matrix (TDDFPT states) or the energy-sort
         # permutation (GS-SD mode). Row indices follow the fixed sd_states
-        # order: 0 = the reference determinant, k = sd_unique[k-1]. Together
+        # order: 0 = the reference determinant, k = sd_unique[k-1] (under
+        # sd_charge no reference, k = sd_unique[k]). Together
         # with the identity diabatic metric this enables rep = 0 (diabatic)
         # initialization in the engine and per-step SD populations
         # (Cdia = U Cadi) - the engine's elec_params must carry
-        # ndia = 1 + len(sd_unique) and nadi = nstates
+        # ndia = 1 + len(sd_unique) (len(sd_unique) under sd_charge) and nadi = nstates
         obj.basis_transform = data_conv.nparray2CMATRIX(np.asarray(T_dia, dtype=complex))
         ndia_sd = T_dia.shape[0]
         obj.ovlp_dia = _identity_cmatrix(ndia_sd)
@@ -8129,7 +8209,7 @@ CP2K_COMPUTE_ADI_KEYS = frozenset(("E_adi_last", "S_prev", "_ao_atom_map", "_ste
                                    "omp_num_threads", "ot_first_call_only", "ot_restart_source", "ot_template", "overlap_backend",
                                    "overlap_csr_write", "overlap_template", "parse_pool_workers",
                                    "pod2gs_kept_block", "prefetch_trajectories", "project", "retry_templates",
-                                   "s2_high_spin_min", "s2_low_spin_max", "s_ihalf_prev", "sd_basis",
+                                   "s2_high_spin_min", "s2_low_spin_max", "s_ihalf_prev", "sd_basis", "sd_charge",
                                    "sd_capture_max_drop", "sd_overlap_kernel", "sd_prev", "sd_state_ordering", "se_pop_adi",
                                    "sf_basis", "sf_eref", "sf_force_roots", "sf_omegas", "sf_prev", "sf_roots", "sf_step_direction",
                                    "spin_flip", "spin_purify_coupling_min", "spin_purify_coupling_ramp", "spin_purify_force_fd_step",
