@@ -4981,7 +4981,12 @@ def run_step3_pod(params):
                 raise ValueError(text + F" - the blocks are other fragments than the counts were typed for, or a count "
                                  F"is mistyped: CP2K's files do not depend on NELECTRON, params['pod_occupied'] = "
                                  F"{pairs_record} runs on the reference's counts")
-            print("WARNING in run_step3_pod: " + text + " - pod_occupied confirms the reference's counts")
+            if fractional:
+                print(F"WARNING in run_step3_pod: the NELECTRON {printed} of the &BLOCK sections of the step-2 log {log} "
+                      F"against the {electrons} electrons pod_occupied gives the blocks - under "
+                      F"allow_fractional_block_electrons the run goes by the given counts")
+            else:
+                print("WARNING in run_step3_pod: " + text + " - pod_occupied confirms the reference's counts")
     per_block = params['num_occ_states_per_block']
     if per_block is None:
         per_block = list(occupied)
