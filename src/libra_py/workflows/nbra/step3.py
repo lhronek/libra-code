@@ -80,7 +80,8 @@ STEP3_KEYS = frozenset((
     "St_data_re_prefix", "St_data_re_suffix", "active_space", "active_space_edge_min_gap",
     "active_space_num_occ_orbitals", "active_space_selection",
     "active_space_selection_algo", "active_space_selection_alpha", "allow_edge_departures",
-    "allow_fractional_block_electrons", "allow_nonorthonormal_overlaps", "apply_orthonormalization",
+    "allow_fractional_block_electrons", "allow_fractional_state_occupations", "allow_nonorthonormal_overlaps",
+    "apply_orthonormalization",
     "apply_phase_correction", "blas_num_threads", "carrier_spin", "ci_read_drops", "ci_threshold", "curr_step", "data_dim",
     "data_im_prefix", "data_im_suffix", "data_re_prefix", "data_re_suffix", "data_set_paths",
     "diabatic_state_reordering_alpha", "diabatic_state_reordering_min_overlap", "diabatization_scheme",
@@ -4586,6 +4587,32 @@ def _pod_route_block_electrons(occ, off, tol, where, declared=None):
     return pairs, electrons
 
 
+def _pod_route_declared_counts(given, nmo, total):
+    """The doubly occupied states and the electrons of every block as pod_occupied gives them (given, under
+    allow_fractional_state_occupations): the whole pairs of a block are its lowest states, a half pair one
+    half-filled state above them. Refused: another number of counts than blocks, a count that is no whole number of
+    electrons, more states than the block has, electrons that do not sum to the reference's (total)."""
+    if len(given) != len(nmo):
+        raise ValueError(F"run_step3_pod: pod_occupied {list(given)} holds {len(given)} counts, the POD prints carry "
+                         F"{len(nmo)} blocks")
+    electrons = [2.0 * float(q) for q in given]
+    if any(e < 0 or abs(e - round(e)) > 1e-9 for e in electrons):
+        raise ValueError(F"run_step3_pod: pod_occupied {list(given)} - under allow_fractional_state_occupations it "
+                         F"gives the blocks their electron pairs, a whole number of electrons each (a half pair for "
+                         F"a half-filled state)")
+    electrons = [int(round(e)) for e in electrons]
+    pairs = [e // 2 for e in electrons]
+    for f in range(len(nmo)):
+        if pairs[f] + electrons[f] % 2 > nmo[f]:
+            raise ValueError(F"run_step3_pod: pod_occupied gives block {f} {pairs[f]} electron pairs"
+                             + (" and a half-filled state" if electrons[f] % 2 else "")
+                             + F", the block has {nmo[f]} states")
+    if sum(electrons) != total:
+        raise ValueError(F"run_step3_pod: pod_occupied {list(given)} gives the blocks {sum(electrons)} electrons, the "
+                         F"reference holds {total}")
+    return pairs, electrons
+
+
 def _cofactor_matrix(A):
     """C_ij = (-1)^(i+j) det(A without row i and column j) - for A the time overlaps of the orbitals of an occupied
     set, the exact time overlaps of the one-hole determinants in the phase convention (-1)^i of run_step3_pod. From
@@ -4631,7 +4658,9 @@ def run_step3_pod(params):
     through any number of bonds. The doubly occupied states must be the lowest of their block and the counts the same
     at every frame, else the run is refused. Under allow_fractional_block_electrons a block's population off a whole
     number is recorded and its electron count is the one pod_occupied gives - blocks that share charge, as a
-    molecule between its electrodes.
+    molecule between its electrodes. Under allow_fractional_state_occupations the doubly occupied states too are
+    the ones pod_occupied gives, at every frame - block states that trade their occupation along the trajectory,
+    as the states of a bond the blocks cut.
 
     An unrestricted step 2 (isUKS 1) prints the block states of both spins: the route reads the channel
     carrier_spin - its block energies, couplings and time overlaps - and builds the same basis, the block states
@@ -4683,6 +4712,12 @@ def run_step3_pod(params):
                 off a whole number is recorded in pod_route_report.json and the run goes on with the counts of
                 pod_occupied, which the key then needs. The doubly occupied states must still be the lowest of their
                 block, the same at every frame, and no more than the block's electrons hold
+            * **params['allow_fractional_state_occupations']** (bool): False [default] - the doubly occupied
+                states of a block are read off the reference at every frame. True - they are the ones pod_occupied
+                gives, the lowest states of the block as many as its whole pairs, and the block's electrons the
+                given ones: the occupations in the reference are recorded in pod_route_report.json and not set
+                against occupancy_tolerance - blocks whose states trade the electrons of the bonds between them.
+                The key needs pod_occupied, whose electrons must sum to the reference's
             * **params['num_occ_states_per_block']** (int or list of int): the basis states of every block, from the
                 block HOMO down [default: None = all occupied block states]
             * **params['sd_charge']** (int): 1, the hole basis of the cation - the only value implemented
@@ -4797,7 +4832,8 @@ def run_step3_pod(params):
                       'state_reordering_min_overlap': CONTINUITY_FLOOR, 'active_space_selection': 'energy',
                       'active_space_selection_algo': 2, 'active_space_selection_alpha': 0.0, 'nac_algo': 0,
                       'blas_num_threads': None, 'allow_edge_departures': False,
-                      'active_space_edge_min_gap': EDGE_MIN_GAP, 'allow_fractional_block_electrons': False}
+                      'active_space_edge_min_gap': EDGE_MIN_GAP, 'allow_fractional_block_electrons': False,
+                      'allow_fractional_state_occupations': False}
     _refuse_former_names(params)
     # the keys of the SD route's Kohn-Sham basis have no reading here - num_occ_states in place of
     # num_occ_states_per_block ran the whole occupied space without a word
@@ -4896,6 +4932,13 @@ def run_step3_pod(params):
     if fractional and params['pod_occupied'] is None:
         raise ValueError("run_step3_pod: allow_fractional_block_electrons True needs pod_occupied - with a block's "
                          "population off a whole number its electron count is the one given")
+    fractional_states = params['allow_fractional_state_occupations']
+    if fractional_states not in (False, True):
+        raise ValueError(F"run_step3_pod: allow_fractional_state_occupations = {fractional_states!r} is not a listed "
+                         F"value - False or True")
+    if fractional_states and params['pod_occupied'] is None:
+        raise ValueError("run_step3_pod: allow_fractional_state_occupations True needs pod_occupied - the doubly "
+                         "occupied states and the electrons of every block are the ones given")
     # the block-state energies of every frame - the full h of a frame is sliced to the tracked states later - and the
     # occupations of the block states in the closed shell of the frame
     h_diag, nmo_list, occupations, fermi_gap = [], [], [], []
@@ -4915,7 +4958,8 @@ def run_step3_pod(params):
     nblk = len(nmo)
     off = np.concatenate(([0], np.cumsum(nmo)))
     # the doubly occupied states and the electrons of every block: read off the reference, the same at every frame -
-    # under allow_fractional_block_electrons the electrons are the ones pod_occupied gives
+    # under allow_fractional_block_electrons the electrons are the ones pod_occupied gives, under
+    # allow_fractional_state_occupations the doubly occupied states too
     declared = None
     if fractional:
         declared = [2.0 * float(q) for q in params['pod_occupied']]
@@ -4924,11 +4968,14 @@ def run_step3_pod(params):
                              F"allow_fractional_block_electrons it gives the {nblk} blocks their electrons, a whole "
                              F"number each (a half pair for a half-filled state)")
         declared = [int(round(d)) for d in declared]
+    declared_counts = (_pod_route_declared_counts(params['pod_occupied'], nmo, 2 * homo) if fractional_states
+                       else None)
     occupied, electrons = None, None
     for i in range(len(frames)):
         where = F"frame {frames[i]}" + ("" if fermi_gap[i] is None else
                                         F" (the gap of the reference {fermi_gap[i] * units.au2ev:.2f} eV)")
-        counted = _pod_route_block_electrons(occupations[i], off, tol, where, declared)
+        counted = (declared_counts if fractional_states else
+                   _pod_route_block_electrons(occupations[i], off, tol, where, declared))
         if i == 0:
             occupied, electrons = counted
         for f in range(nblk):
@@ -4958,9 +5005,17 @@ def run_step3_pod(params):
         "block_electrons_off_max": float(max(np.abs(2.0 * occ_all[:, off[f]:off[f + 1]].sum(axis=1) - electrons[f]).max()
                                              for f in range(nblk))),
         "gap_min_eV": float(min(known_gaps) * units.au2ev) if known_gaps else None}
-    if fractional and occupation_record["block_electrons_off_max"] > tol:
+    if fractional and not fractional_states and occupation_record["block_electrons_off_max"] > tol:
         print(F"WARNING in run_step3_pod: allow_fractional_block_electrons - twice a block's population is up to "
               F"{occupation_record['block_electrons_off_max']:.2f} electrons off the {electrons} of pod_occupied")
+    if fractional_states:
+        low, high = occupation_record["doubly_occupied_min"], occupation_record["other_max"]
+        print("WARNING in run_step3_pod: allow_fractional_state_occupations - "
+              + ("" if low is None else F"the doubly occupied states of pod_occupied hold down to {low:.2f} of an "
+                                         F"electron pair in the reference, ")
+              + ("" if high is None else F"the other states up to {high:.2f}, ")
+              + F"twice a block's population is up to {occupation_record['block_electrons_off_max']:.2f} electrons "
+                F"off the {electrons}")
     # pod_occupied and the NELECTRON prints of the step-2 log cross-check the reference's counts
     given = params['pod_occupied']
     if given is not None:
@@ -4981,10 +5036,11 @@ def run_step3_pod(params):
                 raise ValueError(text + F" - the blocks are other fragments than the counts were typed for, or a count "
                                  F"is mistyped: CP2K's files do not depend on NELECTRON, params['pod_occupied'] = "
                                  F"{pairs_record} runs on the reference's counts")
-            if fractional:
+            if fractional or fractional_states:
+                key = "allow_fractional_state_occupations" if fractional_states else "allow_fractional_block_electrons"
                 print(F"WARNING in run_step3_pod: the NELECTRON {printed} of the &BLOCK sections of the step-2 log {log} "
                       F"against the {electrons} electrons pod_occupied gives the blocks - under "
-                      F"allow_fractional_block_electrons the run goes by the given counts")
+                      F"{key} the run goes by the given counts")
             else:
                 print("WARNING in run_step3_pod: " + text + " - pod_occupied confirms the reference's counts")
     per_block = params['num_occ_states_per_block']
@@ -5343,6 +5399,7 @@ def run_step3_pod(params):
     report = {"frames": [start_time, finish_time], "n_states": n, "blocks": nblk, "block_states": nmo,
               "pod_occupied": pairs_record, "block_electrons": electrons, "odd_blocks": odd, **reference,
               "occupancy_tolerance": tol, "allow_fractional_block_electrons": bool(fractional),
+              "allow_fractional_state_occupations": bool(fractional_states),
               "doubly_occupied": occupied, "half_filled": halves,
               "occupations": occupation_record,
               "dangling_states": dangling, "num_occ_states_per_block": per_block,
